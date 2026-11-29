@@ -70,6 +70,44 @@ static Status_t inputSrcMac(PktDef &def)
 {
     return InputMACAddress("Src MAC address: ", def.def.ethHdr.srcMac);
 }
+static Status_t inputFrameType(PktDef &def)
+{
+    uint8_t selection = (uint8_t)def.def.GetFrameType() + 1;
+    Status_t retval = InputU8(
+        "Frame type [1=Raw Ethernet, 2=Raw IPv4, 3=UDP/IPv4]: ",
+        &selection, 1, FRAME_TYPE_COUNT);
+    if(retval != STATUS_OK)
+    {
+        return retval;
+    }
+
+    def.def.SetFrameType((FrameType_t)(selection - 1));
+
+    // Header overhead differs per frame type, so keep the total frame length
+    // within the valid range for the newly selected layout.
+    def.def.pktLenB = MIN(MAX(def.def.pktLenB, def.def.GetPktMinLen()),
+        def.def.GetPktMaxLen());
+    def.def.PktLenToPayloadLen();
+    return STATUS_OK;
+}
+static Status_t inputIPv4Protocol(PktDef &def)
+{
+    uint8_t protocol = def.def.ipHdr.protocol;
+    Status_t retval = InputU8("IPv4 protocol [0-255]: ", &protocol, 0, 255);
+    if(retval != STATUS_OK)
+    {
+        return retval;
+    }
+
+    // In raw-payload mode UDP/TCP would require an additional header.
+    if(def.def.isIPv4RawPayload &&
+        ((protocol == IP_PROTOCOL_UDP) || (protocol == IP_PROTOCOL_TCP)))
+    {
+        return STATUS_ERROR;
+    }
+    def.def.ipHdr.protocol = protocol;
+    return STATUS_OK;
+}
 static Status_t inputVlanTagged(PktDef &def)
 {
     def.def.ethHdr.isCTagged = !def.def.ethHdr.isCTagged;
@@ -172,6 +210,20 @@ static std::string displaySrcMac(PktDef &def)
 {
     return def.def.ethHdr.srcMac.ToString();
 }
+static std::string displayFrameType(PktDef &def)
+{
+    switch(def.def.GetFrameType())
+    {
+        case FRAME_TYPE_RAW_ETHERNET:
+            return "Raw Ethernet";
+        case FRAME_TYPE_RAW_IPV4:
+            return "Raw IPv4";
+        case FRAME_TYPE_UDP_IPV4:
+            return "UDP/IPv4";
+        default:
+            return "unknown";
+    }
+}
 static std::string displayRTagged(PktDef &def)
 {
     return (def.def.ethHdr.isRTagged)? "true" : "false";
@@ -195,6 +247,10 @@ static std::string displaySrcIp(PktDef &def)
 static std::string displayDstIp(PktDef &def)
 {
     return def.def.ipHdr.dstAddress.ToString();
+}
+static std::string displayIPv4Protocol(PktDef &def)
+{
+    return IPProtoToStr(def.def.ipHdr.protocol);
 }
 static std::string displayDSCP(PktDef &def)
 {
@@ -236,24 +292,42 @@ PagePkts::PagePkts(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
     m_pktView = PacketViewEdit;
     m_hexViewRowStartOffset = 0;
     m_pktDataRows = 0;
-    m_fields.push_back({"Name", &inputName, &displayName});
-    m_fields.push_back({"Dst MAC address", &inputDstMac, &displayDstMac});
-    m_fields.push_back({"Src MAC address", &inputSrcMac, &displaySrcMac});
-    m_fields.push_back({"R-tagged", &inputRTagged, &displayRTagged});
-    m_fields.push_back({"VLAN-tagged", &inputVlanTagged, &displayVlanTagged});
-    m_fields.push_back({"VLAN ID", &inputVID, &displayVID});
-    m_fields.push_back({"PCP [0-7]", &inputPCP, &displayPCP});
-    m_fields.push_back({"Src IPv4 address", &inputSrcIp, &displaySrcIp});
-    m_fields.push_back({"Dst IPv4 address", &inputDstIp, &displayDstIp});
-    m_fields.push_back({"Src UDP port", &inputSrcUdpPort, &displaySrcUdpPort});
-    m_fields.push_back({"Dst UDP port", &inputDstUdpPort, &displayDstUdpPort});
-    m_fields.push_back({"DSCP (ToS) [0-63]", &inputDSCP, &displayDSCP});
-    m_fields.push_back({"ECN [0-3]", &inputECN, &displayECN});
-    m_fields.push_back({"Packet len (B)", &inputPktLenB, &displayPktLenB});
-    m_fields.push_back({"Payload len (B)", &inputPayLenB, &displayPayLenB});
-    m_fields.push_back({"Period (us)", &inputPeriodUs, &displayPeriodUS});
-    m_fields.push_back({"No. threads [1-64]", &inputNoThreads, &displayNoThreads});
-    
+
+    auto addCommonFields = [this](std::vector<FieldConfig_s> &fields)
+    {
+        fields.push_back({"Frame type", &inputFrameType, &displayFrameType});
+        fields.push_back({"Name", &inputName, &displayName});
+        fields.push_back({"Dst MAC address", &inputDstMac, &displayDstMac});
+        fields.push_back({"Src MAC address", &inputSrcMac, &displaySrcMac});
+        fields.push_back({"R-tagged", &inputRTagged, &displayRTagged});
+        fields.push_back({"VLAN-tagged", &inputVlanTagged, &displayVlanTagged});
+        fields.push_back({"VLAN ID", &inputVID, &displayVID});
+        fields.push_back({"PCP [0-7]", &inputPCP, &displayPCP});
+        fields.push_back({"Packet len (B)", &inputPktLenB, &displayPktLenB});
+        fields.push_back({"Payload len (B)", &inputPayLenB, &displayPayLenB});
+        fields.push_back({"Period (us)", &inputPeriodUs, &displayPeriodUS});
+        fields.push_back({"No. threads", &inputNoThreads, &displayNoThreads});
+    };
+
+    // Raw Ethernet: only Ethernet and payload framing options.
+    addCommonFields(m_fields[FRAME_TYPE_RAW_ETHERNET]);
+
+    // Raw IPv4: IPv4 addresses, protocol and DSCP/ECN, but no UDP ports.
+    addCommonFields(m_fields[FRAME_TYPE_RAW_IPV4]);
+    m_fields[FRAME_TYPE_RAW_IPV4].push_back({"Src IPv4 address", &inputSrcIp, &displaySrcIp});
+    m_fields[FRAME_TYPE_RAW_IPV4].push_back({"Dst IPv4 address", &inputDstIp, &displayDstIp});
+    m_fields[FRAME_TYPE_RAW_IPV4].push_back({"IPv4 protocol", &inputIPv4Protocol, &displayIPv4Protocol});
+    m_fields[FRAME_TYPE_RAW_IPV4].push_back({"DSCP (ToS) [0-63]", &inputDSCP, &displayDSCP});
+    m_fields[FRAME_TYPE_RAW_IPV4].push_back({"ECN [0-3]", &inputECN, &displayECN});
+
+    // UDP/IPv4: full IPv4 and UDP configuration.
+    addCommonFields(m_fields[FRAME_TYPE_UDP_IPV4]);
+    m_fields[FRAME_TYPE_UDP_IPV4].push_back({"Src IPv4 address", &inputSrcIp, &displaySrcIp});
+    m_fields[FRAME_TYPE_UDP_IPV4].push_back({"Dst IPv4 address", &inputDstIp, &displayDstIp});
+    m_fields[FRAME_TYPE_UDP_IPV4].push_back({"Src UDP port", &inputSrcUdpPort, &displaySrcUdpPort});
+    m_fields[FRAME_TYPE_UDP_IPV4].push_back({"Dst UDP port", &inputDstUdpPort, &displayDstUdpPort});
+    m_fields[FRAME_TYPE_UDP_IPV4].push_back({"DSCP (ToS) [0-63]", &inputDSCP, &displayDSCP});
+    m_fields[FRAME_TYPE_UDP_IPV4].push_back({"ECN [0-3]", &inputECN, &displayECN});
 }
 
 
@@ -316,18 +390,19 @@ void PagePkts::DrawData()
         if(selectedIdx < GetConfig().PacketDefs.size())
         {
             PktDef &pkt = GetConfig().PacketDefs.at(selectedIdx);
+            const std::vector<FieldConfig_s> &fields = GetFields(pkt);
 
-            for(size_t i = 0; i < m_fields.size(); i++)
+            for(size_t i = 0; i < fields.size(); i++)
             {
                 char ch = 'a' + i;
 
                 SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
                 mvwprintw(m_pWin, row, PAGE_PKTS_COL_FIELD_START, "%c. %-*s", ch,
-                    PAGE_PKTS_COL_FIELD_WIDTH, m_fields[i].fieldName.c_str());
+                    PAGE_PKTS_COL_FIELD_WIDTH, fields[i].fieldName.c_str());
                 
                 SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
                 mvwprintw(m_pWin, row, PAGE_PKTS_COL_VALUE_START, "%-*s", PAGE_PKTS_COL_VALUE_WIDTH, 
-                    m_fields[i].displayFunc(pkt).c_str());
+                    fields[i].displayFunc(pkt).c_str());
 
                 row++;
             }
@@ -396,11 +471,12 @@ bool PagePkts::OnKeyPress(int ch)
 
         SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
 
-        for(size_t i = 0; i < m_fields.size(); i++)
+        const std::vector<FieldConfig_s> &fields = GetFields(*pDef);
+        for(size_t i = 0; i < fields.size(); i++)
         {
             if(ch == (int)('a' + i))
             {
-                if(STATUS_OK != m_fields[i].inputFunc(*pDef))
+                if(STATUS_OK != fields[i].inputFunc(*pDef))
                 {
                     ErrorMsg("ERROR: invalid parameter.");
                 }

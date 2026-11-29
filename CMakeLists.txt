@@ -3,7 +3,7 @@
 # Licensed under the MIT License; see LICENSE and AI_USAGE.md.
 
 cmake_minimum_required(VERSION 3.13)
-project(babyshark VERSION 2.6 LANGUAGES CXX)
+project(babyshark VERSION 3.0 LANGUAGES CXX)
 
 find_program(XXD_BIN NAMES xxd)
 if(NOT XXD_BIN)

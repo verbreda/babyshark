@@ -209,7 +209,7 @@ std::string EthTypeToStr(uint16_t ethType)
         break;
 
         default:
-        if(ethType <= 1500)
+        if(ethType <= ETH_MAX_LENGTH_FIELD_B)
         {
             ss << "EII";
         }

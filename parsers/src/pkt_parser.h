@@ -42,11 +42,25 @@ SOFTWARE.
 #include "ptp_parser.h"
 #include <algorithm>
 
+typedef enum FrameType_e
+{
+    FRAME_TYPE_RAW_ETHERNET = 0,
+    FRAME_TYPE_RAW_IPV4,
+    FRAME_TYPE_UDP_IPV4,
+    FRAME_TYPE_COUNT
+} FrameType_t;
+
 struct PktParser
 {
     uint32_t portId;
     uint32_t pktLenB;
     EthParser ethHdr;
+    // When true, the EtherType field carries the 802.3 payload length and no
+    // IP/UDP (or other upper-layer) headers are built.
+    bool isEthernetLength;
+    // When true, a sequential payload follows the IPv4 header directly; the
+    // protocol number is user-defined and is not UDP or TCP.
+    bool isIPv4RawPayload;
     IPV4Parser ipHdr;
     IPV6Parser ipv6Hdr;
     UDPParser udpHdr;
@@ -126,7 +140,7 @@ struct PktParser
                 overheadB += 6;
             }
 
-            if(ipHdr.isValid)
+            if(!isEthernetLength && ipHdr.isValid)
             {
                 uint32_t ipHdrLen = (uint32_t)ipHdr.IHL * 4;
                 if((ipHdr.IHL < 5) || (ipHdrLen > ETH_MAX_PKT_LEN_B))
@@ -150,7 +164,7 @@ struct PktParser
                     overheadB += tcpHdrLen;
                 }
             }
-            else if(ipv6Hdr.isValid)
+            else if(!isEthernetLength && ipv6Hdr.isValid)
             {
                 overheadB += IPV6_HDR_LEN_B;
 
@@ -169,7 +183,7 @@ struct PktParser
                     overheadB += tcpHdrLen;
                 }
             }
-            else if(arpHdr.isValid)
+            else if(!isEthernetLength && arpHdr.isValid)
             {
                 overheadB += 28;
             }
@@ -191,21 +205,64 @@ struct PktParser
         return (overhead >= minLen) ? 0 : (minLen - overhead);
     }
 
+    bool IsEthernetLengthMode(void) const
+    {
+        return ethHdr.isValid && isEthernetLength;
+    }
+
+    // Keep the on-wire length field equal to the configured payload length.
+    void SyncEthernetLength(void)
+    {
+        if(isEthernetLength)
+        {
+            ethHdr.ethType =
+                (uint16_t)MIN(payloadLen, (uint32_t)ETH_MAX_LENGTH_FIELD_B);
+        }
+    }
+
+    void SetEthernetLengthMode(bool enabled);
+
+    bool IsIPv4RawPayloadMode(void) const
+    {
+        return ethHdr.isValid && ipHdr.isValid && isIPv4RawPayload;
+    }
+
+    void SetIPv4RawPayloadMode(bool enabled);
+
+    FrameType_t GetFrameType(void) const
+    {
+        if(isEthernetLength)
+        {
+            return FRAME_TYPE_RAW_ETHERNET;
+        }
+        if(isIPv4RawPayload)
+        {
+            return FRAME_TYPE_RAW_IPV4;
+        }
+        return FRAME_TYPE_UDP_IPV4;
+    }
+
+    void SetFrameType(FrameType_t type);
+
     void PktLenToPayloadLen(void)
     {
         uint32_t overhead = GetPktOverhead();
         payloadLen = (overhead >= pktLenB) ? 0 : (pktLenB - overhead);
+        SyncEthernetLength();
     }
 
     void PayloadLenToPktLen(void)
     {
         pktLenB = payloadLen + GetPktOverhead();
+        SyncEthernetLength();
     }
 
     void Clear(void)
     {
         memset(lastPacket, 0, ETH_MAX_PKT_LEN_B);
         ethHdr.Clear();
+        isEthernetLength = false;
+        isIPv4RawPayload = false;
         ipHdr.Clear();
         ipv6Hdr.Clear();
         udpHdr.Clear();

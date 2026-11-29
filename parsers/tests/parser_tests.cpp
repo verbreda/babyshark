@@ -414,6 +414,102 @@ TEST(TestBuild, RejectsCapacityOverrun)
     EXPECT_EQ(42u, pktParser.Build(out, NULL, 42));
 }
 
+TEST(TestBuild, EthernetLengthMode)
+{
+    uint8_t out[ETH_MAX_PKT_LEN_B];
+    uint8_t payload[32];
+    for(size_t i = 0; i < sizeof(payload); i++)
+    {
+        payload[i] = (uint8_t)i;
+    }
+
+    PktParser pktParser;
+    pktParser.Clear();
+    pktParser.ethHdr.isValid = true;
+    pktParser.SetEthernetLengthMode(true);
+    pktParser.payloadLen = sizeof(payload);
+    pktParser.SyncEthernetLength();
+
+    EXPECT_FALSE(pktParser.ipHdr.isValid);
+    EXPECT_FALSE(pktParser.udpHdr.isValid);
+    EXPECT_EQ((uint16_t)sizeof(payload), pktParser.ethHdr.ethType);
+
+    ASSERT_EQ(14u + sizeof(payload),
+        pktParser.Build(out, payload, sizeof(out)));
+    uint16_t lengthField = PACK_U16_ARR(out, 12);
+    EXPECT_EQ((uint16_t)sizeof(payload), lengthField);
+    EXPECT_EQ(0, memcmp(out + 14, payload, sizeof(payload)));
+    EXPECT_EQ(sizeof(payload), pktParser.payloadLen);
+
+    pktParser.payloadLen = ETH_MAX_LENGTH_FIELD_B + 1;
+    EXPECT_EQ(0u, pktParser.Build(out, payload, sizeof(out)));
+}
+
+TEST(TestBuild, IPv4RawPayloadMode)
+{
+    uint8_t out[ETH_MAX_PKT_LEN_B];
+    uint8_t payload[32];
+    for(size_t i = 0; i < sizeof(payload); i++)
+    {
+        payload[i] = (uint8_t)(i + 1);
+    }
+
+    PktParser pktParser;
+    pktParser.Clear();
+    pktParser.ethHdr.isValid = true;
+    pktParser.SetIPv4RawPayloadMode(true);
+    pktParser.ipHdr.protocol = IP_PROTOCOL_EXPERIMENTAL;
+    pktParser.payloadLen = sizeof(payload);
+    pktParser.PayloadLenToPktLen();
+
+    ASSERT_EQ(14u + 20u + sizeof(payload),
+        pktParser.Build(out, payload, sizeof(out)));
+    EXPECT_EQ(ETH_TYPE_IPV4, PACK_U16_ARR(out, 12));
+    EXPECT_EQ((uint8_t)IP_PROTOCOL_EXPERIMENTAL, out[23]);
+    EXPECT_EQ((uint16_t)(20u + sizeof(payload)), PACK_U16_ARR(out, 16));
+    EXPECT_EQ(0u, checksum16(0, out + 14, 20));
+    EXPECT_EQ(0, memcmp(out + 34, payload, sizeof(payload)));
+
+    pktParser.ipHdr.protocol = IP_PROTOCOL_UDP;
+    EXPECT_EQ(0u, pktParser.Build(out, payload, sizeof(out)));
+}
+
+TEST(TestBuild, FrameTypeSelection)
+{
+    uint8_t out[ETH_MAX_PKT_LEN_B];
+    uint8_t payload[16];
+    memset(payload, 0x33, sizeof(payload));
+
+    PktParser pktParser;
+    pktParser.Clear();
+    pktParser.ethHdr.isValid = true;
+
+    pktParser.SetFrameType(FRAME_TYPE_RAW_ETHERNET);
+    EXPECT_EQ(FRAME_TYPE_RAW_ETHERNET, pktParser.GetFrameType());
+    pktParser.payloadLen = sizeof(payload);
+    pktParser.SyncEthernetLength();
+    ASSERT_EQ(14u + sizeof(payload), pktParser.Build(out, payload, sizeof(out)));
+    EXPECT_EQ((uint16_t)sizeof(payload), PACK_U16_ARR(out, 12));
+    EXPECT_FALSE(pktParser.ipHdr.isValid);
+
+    pktParser.SetFrameType(FRAME_TYPE_RAW_IPV4);
+    EXPECT_EQ(FRAME_TYPE_RAW_IPV4, pktParser.GetFrameType());
+    pktParser.ipHdr.protocol = 99;
+    pktParser.payloadLen = sizeof(payload);
+    pktParser.PayloadLenToPktLen();
+    ASSERT_EQ(14u + 20u + sizeof(payload),
+        pktParser.Build(out, payload, sizeof(out)));
+    EXPECT_EQ((uint8_t)99, out[23]);
+    EXPECT_FALSE(pktParser.udpHdr.isValid);
+
+    pktParser.SetFrameType(FRAME_TYPE_UDP_IPV4);
+    EXPECT_EQ(FRAME_TYPE_UDP_IPV4, pktParser.GetFrameType());
+    EXPECT_EQ((uint8_t)IP_PROTOCOL_UDP, pktParser.ipHdr.protocol);
+    EXPECT_TRUE(pktParser.udpHdr.isValid);
+    pktParser.PayloadLenToPktLen();
+    EXPECT_TRUE(pktParser.Build(out, payload, sizeof(out)) > 14u + 20u + sizeof(payload));
+}
+
 int main(int argc, char **argv)
 {
     if(argc != 2)

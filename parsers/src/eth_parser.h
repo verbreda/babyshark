@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef ETH_PARSER_H
 #define ETH_PARSER_H
 
@@ -34,6 +38,8 @@ SOFTWARE.
 #define ETH_ADDR_LEN_B 6u
 #define ETH_MAX_PKT_LEN_B 2048u
 #define ETH_MIN_HDR_LEN_B 14u
+// IEEE 802.3 uses the EtherType field as a length when it is <= 1500.
+#define ETH_MAX_LENGTH_FIELD_B 1500u
 
 #define ETH_VLAN_TAG_LEN_B 4u
 

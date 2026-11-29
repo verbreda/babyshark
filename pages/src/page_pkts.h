@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PAGE_PKTS_H
 #define PAGE_PKTS_H
 
@@ -29,6 +33,7 @@ SOFTWARE.
 #include "draw_common.h"
 #include "page_base.h"
 #include "data.h"
+#include "pkt_parser.h"
 
 #include <vector>
 #include <string>
@@ -73,9 +78,12 @@ public:
     void CtrlHome();
     void CtrlEnd();
 
+    const std::vector<FieldConfig_s> & GetFields(const PktDef &def) const
+    {
+        return m_fields[def.def.GetFrameType()];
+    }
 
-
-    std::vector<FieldConfig_s> m_fields;    
+    std::vector<FieldConfig_s> m_fields[FRAME_TYPE_COUNT];
 
 
 };

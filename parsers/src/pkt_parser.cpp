@@ -51,6 +51,11 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
     if(ethHdr.Parse(this->lastPacket, copyLen,
         &this->pPayload, &this->payloadLen) == STATUS_OK)
     {
+        if(this->ethHdr.ethType <= ETH_MAX_LENGTH_FIELD_B)
+        {
+            this->isEthernetLength = true;
+        }
+
         if(this->ethHdr.ethType == ETH_TYPE_IPV4)
         {
             if(STATUS_OK == ipHdr.Parse(this->pPayload, this->payloadLen,
@@ -87,6 +92,9 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
                 }
                 else
                 {
+                    // A non-UDP/TCP/IPv4 protocol with the payload immediately
+                    // after the IPv4 header.
+                    isIPv4RawPayload = true;
                     return STATUS_OK;
                 }
             }
@@ -150,6 +158,8 @@ void PktParser::CopyFrom(const PktParser &other)
     portId = other.portId;
     pktLenB = other.pktLenB;
     ethHdr = other.ethHdr;
+    isEthernetLength = other.isEthernetLength;
+    isIPv4RawPayload = other.isIPv4RawPayload;
     ipHdr = other.ipHdr;
     ipv6Hdr = other.ipv6Hdr;
     udpHdr = other.udpHdr;
@@ -177,6 +187,98 @@ void PktParser::CopyFrom(const PktParser &other)
     }
 }
 
+void PktParser::SetEthernetLengthMode(bool enabled)
+{
+    isEthernetLength = enabled;
+    isIPv4RawPayload = false;
+
+    if(enabled)
+    {
+        // A length field means there is no upper-layer protocol to describe.
+        ipHdr.isValid = false;
+        ipv6Hdr.isValid = false;
+        udpHdr.isValid = false;
+        tcpHdr.isValid = false;
+        arpHdr.isValid = false;
+        igmpHdr.isValid = false;
+        ptpHdr.isValid = false;
+        SyncEthernetLength();
+    }
+    else
+    {
+        // Restore the conventional IPv4/UDP definition used by PktDef().
+        ipHdr.isValid = true;
+        udpHdr.isValid = true;
+        ethHdr.ethType = ETH_TYPE_IPV4;
+    }
+}
+
+void PktParser::SetIPv4RawPayloadMode(bool enabled)
+{
+    isIPv4RawPayload = enabled;
+    isEthernetLength = false;
+
+    if(enabled)
+    {
+        ethHdr.isValid = true;
+        ethHdr.ethType = ETH_TYPE_IPV4;
+        ipHdr.isValid = true;
+        ipHdr.IHL = 5;
+        udpHdr.isValid = false;
+        tcpHdr.isValid = false;
+        ipv6Hdr.isValid = false;
+        arpHdr.isValid = false;
+        igmpHdr.isValid = false;
+        ptpHdr.isValid = false;
+
+        if((ipHdr.protocol == IP_PROTOCOL_UDP) ||
+            (ipHdr.protocol == IP_PROTOCOL_TCP))
+        {
+            ipHdr.protocol = IP_PROTOCOL_EXPERIMENTAL;
+        }
+    }
+    else
+    {
+        ipHdr.isValid = true;
+        udpHdr.isValid = true;
+        ipHdr.protocol = IP_PROTOCOL_UDP;
+        ethHdr.ethType = ETH_TYPE_IPV4;
+    }
+}
+
+void PktParser::SetFrameType(FrameType_t type)
+{
+    switch(type)
+    {
+        case FRAME_TYPE_RAW_ETHERNET:
+            SetEthernetLengthMode(true);
+            break;
+
+        case FRAME_TYPE_RAW_IPV4:
+            SetIPv4RawPayloadMode(true);
+            break;
+
+        case FRAME_TYPE_UDP_IPV4:
+            isEthernetLength = false;
+            isIPv4RawPayload = false;
+            ethHdr.isValid = true;
+            ethHdr.ethType = ETH_TYPE_IPV4;
+            ipHdr.isValid = true;
+            ipHdr.IHL = 5;
+            ipHdr.protocol = IP_PROTOCOL_UDP;
+            udpHdr.isValid = true;
+            tcpHdr.isValid = false;
+            ipv6Hdr.isValid = false;
+            arpHdr.isValid = false;
+            igmpHdr.isValid = false;
+            ptpHdr.isValid = false;
+            break;
+
+        default:
+            break;
+    }
+}
+
 uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
     uint32_t packetMaxLen)
 {
@@ -201,6 +303,76 @@ uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
 
     bool otherProtocolValid = ipv6Hdr.isValid || tcpHdr.isValid ||
         arpHdr.isValid || igmpHdr.isValid || ptpHdr.isValid;
+
+    if(ethHdr.isValid && isEthernetLength)
+    {
+        // 802.3 length field: a plain sequential payload directly after the
+        // Ethernet header, with no IPv4/UDP or other protocol headers.
+        if((payloadLen > ETH_MAX_LENGTH_FIELD_B) ||
+            ((payloadLen > 0) && (pPayload == NULL)))
+        {
+            return 0;
+        }
+
+        uint64_t pktLen64 = (uint64_t)ethHdrLenBytes + payloadLen;
+        if(pktLen64 > packetMaxLen)
+        {
+            return 0;
+        }
+
+        EthParser eth = ethHdr;
+        eth.ethType = (uint16_t)payloadLen;
+        uint32_t ethPktLen = eth.Build(pPktBuffer, (uint32_t)pktLen64,
+            pPayload, payloadLen);
+        if(ethPktLen == 0)
+        {
+            return 0;
+        }
+        this->pktLenB = ethPktLen;
+        this->payloadLen = payloadLen;
+        return ethPktLen;
+    }
+
+    if(ethHdr.isValid && ipHdr.isValid && isIPv4RawPayload)
+    {
+        // IPv4 with a user-defined protocol (not UDP/TCP): the sequential
+        // payload starts immediately after the 20-byte IPv4 header.
+        if(otherProtocolValid || udpHdr.isValid || tcpHdr.isValid ||
+            (ipHdr.IHL != 5) ||
+            (ipHdr.protocol == IP_PROTOCOL_UDP) ||
+            (ipHdr.protocol == IP_PROTOCOL_TCP) ||
+            ((payloadLen > 0) && (pPayload == NULL)))
+        {
+            return 0;
+        }
+
+        uint64_t ipLen64 = (uint64_t)payloadLen + IPV4_MIN_HDR_LEN_B;
+        uint64_t pktLen64 = ipLen64 + ethHdrLenBytes;
+        if((ipLen64 > UINT16_MAX) || (pktLen64 > packetMaxLen))
+        {
+            return 0;
+        }
+
+        std::vector<uint8_t> scratch((size_t)pktLen64);
+        uint32_t ipLen = ipHdr.Build(&scratch[ethHdrLenBytes],
+            (uint32_t)(pktLen64 - ethHdrLenBytes), pPayload, payloadLen);
+        if(ipLen == 0)
+        {
+            return 0;
+        }
+
+        uint32_t ethPktLen = ethHdr.Build(&scratch[0],
+            (uint32_t)pktLen64, &scratch[ethHdrLenBytes], ipLen);
+        if(ethPktLen == 0)
+        {
+            return 0;
+        }
+
+        memcpy(pPktBuffer, &scratch[0], ethPktLen);
+        this->pktLenB = ethPktLen;
+        this->payloadLen = payloadLen;
+        return ethPktLen;
+    }
 
     if((udpHdr.isValid) && (ipHdr.isValid) && ethHdr.isValid)
     {

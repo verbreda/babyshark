@@ -28,8 +28,16 @@ AI was used for both analysis and implementation:
    TX-thread cap based on `hardware_concurrency()`.
 4. Added the `--no-color` / `--no-colors` command-line option and centralized
    the ncurses color-state checks in `draw_common`.
-5. Test/fuzz verification and cleanup of build and packaging scripts.
-6. Generation of `TODO.txt` (outstanding-improvements list) and this document.
+5. Added an Ethernet length-field transmit mode: a sequential payload follows
+   the Ethernet header with no IPv4/UDP headers, and the EtherType field
+   carries the payload length. Persisted in XML and exposed in the Pkts page.
+6. Added an IPv4 raw-payload transmit mode with a user-defined protocol other
+   than UDP/TCP; the payload follows the IPv4 header directly. Persisted in
+   XML with an editable protocol field on the Pkts page.
+7. Simplified the Pkts page with a single frame-type selector (Raw Ethernet,
+   Raw IPv4, UDP/IPv4) that shows only the fields relevant to the selection.
+8. Test/fuzz verification and cleanup of build and packaging scripts.
+9. Generation of `TODO.txt` (outstanding-improvements list) and this document.
 
 ## Files touched by AI
 

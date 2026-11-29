@@ -48,7 +48,8 @@ typedef enum IPProtocol_e
     IP_PROTOCOL_IGMP      = 0x02,
     IP_PROTOCOL_TCP       = 0x06,
     IP_PROTOCOL_UDP       = 0x11,
-    IP_PROTOCOL_UDPLITE   = 0x88
+    IP_PROTOCOL_UDPLITE   = 0x88,
+    IP_PROTOCOL_EXPERIMENTAL = 0xFD // 253: IANA experimentation/testing
 } IPProtocol_t;
 
 struct IPV4Parser

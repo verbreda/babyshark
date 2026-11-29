@@ -17,7 +17,7 @@ cppcheck "${ROOT}/src" "${ROOT}/parsers/src" "${ROOT}/pages/src" \
     -I"${ROOT}/src" \
     -I"${ROOT}/parsers/src" \
     -I"${ROOT}/pages/src" \
-    -DVERSION=\"2.6\" \
+    -DVERSION=\"3.0\" \
     --enable=style,performance,warning,portability,missingInclude \
     --suppressions-list="${SCRIPTPATH}/cppcheck_suppress.txt" \
     --error-exitcode=2

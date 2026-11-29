@@ -154,12 +154,16 @@ Status_t ConfigData::LoadFromXmlFile(std::string filePath)
                 uint32_t noThreads = pktDef.noThreads;
                 bool isCTagged = pktDef.def.ethHdr.isCTagged;
                 bool isRTagged = pktDef.def.ethHdr.isRTagged;
+                bool isEthernetLength = pktDef.def.isEthernetLength;
+                bool isIPv4RawPayload = pktDef.def.isIPv4RawPayload;
 
                 valid &= GetUnsignedAttribute(pPktDef, "ethType", ethType, 0, 0xFFFF, ethType);
                 valid &= GetBoolAttribute(pPktDef, "isVlanTagged", isCTagged, isCTagged);
                 valid &= GetUnsignedAttribute(pPktDef, "vid", vid, 0, 4095, vid);
                 valid &= GetUnsignedAttribute(pPktDef, "pcp", pcp, 0, 7, pcp);
                 valid &= GetBoolAttribute(pPktDef, "isRTagged", isRTagged, isRTagged);
+                valid &= GetBoolAttribute(pPktDef, "isEthernetLength", isEthernetLength, isEthernetLength);
+                valid &= GetBoolAttribute(pPktDef, "isIPv4RawPayload", isIPv4RawPayload, isIPv4RawPayload);
                 valid &= GetUnsignedAttribute(pPktDef, "protocol", protocol, 0, 255, protocol);
                 valid &= GetUnsignedAttribute(pPktDef, "dstUdpPort", dstUdpPort, 0, 65535, dstUdpPort);
                 valid &= GetUnsignedAttribute(pPktDef, "srcUdpPort", srcUdpPort, 0, 65535, srcUdpPort);
@@ -181,11 +185,32 @@ Status_t ConfigData::LoadFromXmlFile(std::string filePath)
                 pktDef.def.ethHdr.vid = (uint16_t)vid;
                 pktDef.def.ethHdr.pcp = (uint8_t)pcp;
                 pktDef.def.ethHdr.isRTagged = isRTagged;
+                // Legacy configs may already use a small EtherType as an
+                // 802.3 length even without the new explicit attribute.
+                isEthernetLength = isEthernetLength ||
+                    (ethType <= ETH_MAX_LENGTH_FIELD_B);
+                if(isEthernetLength)
+                {
+                    pktDef.def.SetEthernetLengthMode(true);
+                    isIPv4RawPayload = false;
+                }
+                else
+                {
+                    pktDef.def.isEthernetLength = false;
+                }
                 pktDef.def.ipHdr.protocol = (uint8_t)protocol;
                 pktDef.def.ipHdr.DSCP = (uint8_t)dscp;
                 pktDef.def.ipHdr.ECN = (uint8_t)ecn;
                 pktDef.def.udpHdr.dstPort = (uint16_t)dstUdpPort;
                 pktDef.def.udpHdr.srcPort = (uint16_t)srcUdpPort;
+                if(isIPv4RawPayload && !isEthernetLength)
+                {
+                    pktDef.def.SetIPv4RawPayloadMode(true);
+                }
+                else
+                {
+                    pktDef.def.isIPv4RawPayload = false;
+                }
                 pktDef.periodUS = periodUS;
                 pktDef.noThreads = noThreads;
 
@@ -220,6 +245,11 @@ Status_t ConfigData::LoadFromXmlFile(std::string filePath)
                     }
                     pktDef.def.pktLenB = pktLenB;
                     pktDef.def.PktLenToPayloadLen();
+                }
+
+                if(isEthernetLength)
+                {
+                    pktDef.def.SyncEthernetLength();
                 }
 
                 PacketDefs.push_back(pktDef);
@@ -305,6 +335,8 @@ Status_t ConfigData::SaveToXmlFile(std::string filePath)
         pPktDef->SetAttribute("vid", it->def.ethHdr.vid);
         pPktDef->SetAttribute("pcp", it->def.ethHdr.pcp);
         pPktDef->SetAttribute("isRTagged", it->def.ethHdr.isRTagged);
+        pPktDef->SetAttribute("isEthernetLength", it->def.isEthernetLength);
+        pPktDef->SetAttribute("isIPv4RawPayload", it->def.isIPv4RawPayload);
 
         pPktDef->SetAttribute("dstIP", it->def.ipHdr.dstAddress.ToString().c_str());
         pPktDef->SetAttribute("srcIP", it->def.ipHdr.srcAddress.ToString().c_str());

@@ -1,0 +1,79 @@
+# AI-assisted development record
+
+Date of disclosure: 2026-11-29
+
+## Tools used
+
+* OpenCode coding-agent harness, model `opencode/big-pickle` ("Big Pickle").
+* General-purpose and exploration subagents launched by the same harness for
+  parallel code changes and post-change audits.
+* AI-generated verification harnesses were kept outside the repository under
+  `/tmp/opencode/` and are **not** part of this distribution.
+
+The AI tools are not copyright holders. The copyright holder reviewed and
+accepted every change listed below; all AI-assisted code is licensed under the
+project's MIT License (see `LICENSE`).
+
+## Scope of AI usage
+
+AI was used for both analysis and implementation:
+
+1. Source review and prioritized bug/improvement reports (severity, file:line
+   references, concrete fixes).
+2. Implementation of fixes across the parser, core, UI, build, script and test
+   areas (70 files in the disclosed change set).
+3. Follow-up hardening: empty-list guards, capture-filter lifetime and live
+   application, poll-based idle capture, `periodUS = 0` as a no-sleep mode,
+   terminal restoration on abnormal exit, chart spike clipping, and a runtime
+   TX-thread cap based on `hardware_concurrency()`.
+4. Test/fuzz verification and cleanup of build and packaging scripts.
+5. Generation of `TODO.txt` (outstanding-improvements list) and this document.
+
+## Files touched by AI
+
+The per-file header notice described below appears in every modified C++
+source/header file, in `CMakeLists.txt`, `parsers/CMakeLists.txt`, and in both
+shell scripts under `scripts/`:
+
+* `src/` — port/config/data/stats/address/container/main files.
+* `parsers/` — parser implementations, headers, CMake file and
+  `tests/parser_tests.cpp`.
+* `pages/` — UI pages, chart rendering, ncurses session handling and headers.
+* Root/build — `CMakeLists.txt`, `LICENSE`, `AI_USAGE.md`, `TODO.txt`,
+  `scripts/gen_help_cpp.sh`, `scripts/run_cppcheck.sh`.
+
+`help.txt` was also edited by AI (two keystroke/documentation corrections), but
+it is rendered verbatim in the application's help screen, so no inline comment
+was added there; its AI involvement is recorded here instead.
+
+## License-compatibility check
+
+All changed files and all added lines were scanned for foreign license and
+attribution markers (`GPL`/`AGPL`/`LGPL`, Apache, MPL, BSD-3-Clause, CC-BY,
+Stack Overflow, SPDX identifiers and "adapted from"/"based on" notices). No
+such markers were found in AI-generated blocks. New files carry the project's
+existing MIT header, and all AI-generated implementations were written from
+scratch for this project rather than copied from external sources.
+
+## Verification performed
+
+* Debug, Release and ASan/UBSan builds: 0 errors, 0 warnings.
+* Sanitizer fuzz harness: 1,222 pcaps and 66,704 truncated/mutated parses,
+  no sanitizer findings.
+* 15 parser tests pass (validated with a local GTest-compatible stub because
+  the real GTest submodule was unavailable in the build environment).
+* cppcheck: 0 errors and 0 warnings; remaining output is optional style and
+  performance advice only.
+
+## How the notice appears in code
+
+Each AI-touched C++ file has a short comment immediately after its MIT license
+block:
+
+```cpp
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+```
+
+CMake and shell files use equivalent `#` comments after any shebang line.

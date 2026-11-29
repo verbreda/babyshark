@@ -1,0 +1,99 @@
+AI-assisted document: generated with OpenCode / Big Pickle and reviewed by the
+maintainer. Licensed under the MIT License; see LICENSE and AI_USAGE.md.
+
+BABYSHARK - OUTSTANDING IMPROVEMENTS / FIXES
+============================================
+Status as of 2026-11-29. Items below were not yet implemented.
+
+HIGH - CORRECTNESS / CONCURRENCY
+--------------------------------
+1. Capture thread start isn't idempotent.
+   src/port.cpp:371-375 - StartCapture() overwrites a joinable
+   m_captureThreadRef, which can call std::terminate. Add the same
+   active/joinable guard used by StartTransmit().
+
+2. m_noTxThreads is unsynchronized.
+   src/port.cpp:451-504 - Concurrent start/stop can make StopTransmit()
+   join the wrong subset or miss new threads. Guard with the port mutex
+   or make it atomic.
+
+3. PortList locking is exposed but not enforced.
+   src/port_list.h:62-63, src/port_list.cpp - QueryInterfaces(), counts,
+   selection and accessors are unsynchronized while GUI pages read them.
+   Define consistent locking or return snapshots.
+
+4. TX sequence-number update is not atomic.
+   pages/src/page_gen.cpp:302-315 - Snapshot -> modify -> SetTxPacket()
+   can overwrite a sequence number advanced by a TX thread. Add a locked
+   ModifyTxPacket(callback) API.
+
+5. Hot-path lock contention and copies.
+   src/port.cpp:274-329 (TX) and :346-372 (RX) share one m_mutex,
+   serializing RX/TX per port. src/data.cpp:141-181 takes Log/Stream/Stats
+   locks and copies PktParser for every packet. Split the pcap-handle lock
+   from the TX-definition lock; consider SPSC handoff or atomic counters.
+
+MEDIUM - ROBUSTNESS / UX
+------------------------
+6. Chart Y scale is fixed at 1000 Mbps.
+   pages/src/chart.cpp:156-158 - Spikes are clipped correctly now, but the
+   axis never adapts; auto-scaling would make high-rate traffic readable.
+
+7. Mode-bar hitboxes don't match labels.
+   pages/src/pages.cpp:365 uses < col+6 while labels occupy ~9-10 columns;
+   pages/src/page_protos.cpp:90 still uses <=, so the two bars behave
+   inconsistently.
+
+8. Stale hex-view row count.
+   pages/src/page_pkts.cpp:341 computes m_pktDataRows from pktLenB before
+   clamping and before Build(); use the returned built length.
+
+9. Signal-path terminal restore isn't async-signal-safe.
+   src/main.cpp:70-79 - endwin() from a signal handler works in practice
+   but isn't guaranteed; a self-pipe plus restore in the GUI loop would be
+   fully safe.
+
+10. MaxTxThreads() counts logical CPUs only.
+    src/port.h - hardware_concurrency() ignores cgroup quotas and CPU
+    affinity, so containers can still oversubscribe. Consider a
+    cgroup/affinity-aware limit.
+
+11. PagePTP is dead code.
+    No MODE_PTP or construction/dispatch; wire it into the Protos pages
+    with real data hooks, or remove it.
+
+LOW - BUILD, TESTS, PACKAGING, CLEANUP
+-------------------------------------
+12. Real GTest unavailable.
+    Parser tests were validated with a local stub; initialize googletest-src
+    or add a system GTest dependency so the canonical test target builds.
+
+13. No CI workflow.
+    .github/workflows/ is empty; add build (Debug/Release), parser tests,
+    and an optional ASan/UBSan job.
+
+14. README / docs stale.
+    README.md:42 says "govr" instead of "gcovr"; test prerequisites and
+    build commands need refreshing.
+
+15. Packaging flow is brittle.
+    scripts/postinst uses sudo setcap (it already runs as root), and CMake
+    install(CODE) runs it on the install host. Make it non-sudo/idempotent,
+    gate it behind an option, and keep it only as the deb control extra.
+
+16. CPack metadata is minimal.
+    Add description, section, homepage and maintainer fields.
+
+17. Legacy config compatibility undocumented.
+    src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
+    PktDef() defaults rather than old zero/false defaults. Document or
+    preserve old behavior.
+
+18. Static-analysis nits remain.
+    Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
+    advisories (mostly const-correctness and pass-by-value); optional.
+
+RECOMMENDED ORDER
+-----------------
+Items 1-4 (thread/lifecycle correctness), then 5, then 12-16
+(build/test/CI/packaging).

@@ -19,3 +19,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+APPENDIX - AI-ASSISTED DEVELOPMENT DISCLOSURE (informational)
+-------------------------------------------------------------
+Portions of this Software were generated or modified with the assistance of
+generative AI tools operated by the copyright holder (the OpenCode coding
+agent, model "Big Pickle", including automated subagents). All AI-assisted
+contributions were reviewed, accepted and incorporated by the copyright
+holder and are licensed under the MIT License set out above. The AI tools are
+not copyright holders and make no warranty beyond the "AS IS" terms above.
+
+A license-compatibility review was performed on all AI-generated blocks: no
+code known to be licensed under terms incompatible with the MIT License (for
+example GPL/AGPL, MPL or Apache-2.0-only code) was knowingly incorporated.
+The detailed scope of AI use is recorded in AI_USAGE.md, and every AI-touched
+source file carries a short notice in its header.

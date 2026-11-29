@@ -34,8 +34,25 @@ SOFTWARE.
 #include <stdlib.h>
 #include <limits.h>
 
+static bool g_colorsEnabled = true;
+
+bool ColorsEnabled()
+{
+    return g_colorsEnabled && has_colors();
+}
+
+void SetColorsEnabled(bool enabled)
+{
+    g_colorsEnabled = enabled;
+}
+
 void init_colorpairs(void)
 {
+    if(!ColorsEnabled())
+    {
+        return;
+    }
+
     for (int bg = 0; bg < 8; bg++)
     {
         for (int fg = 0; fg < 8; fg++)
@@ -52,23 +69,30 @@ int colornum(int fg, int bg)
 
 void setbackground(WINDOW *win, int fg, int bg)
 {
+    if(!ColorsEnabled())
+    {
+        wbkgd(win, ' ');
+        return;
+    }
     wbkgd(win, COLOR_PAIR(colornum(fg, bg)));
 }
 
 void setcolor(WINDOW *win, int fg, int bg)
 {
     wattroff(win, A_BLINK);
-    if(has_colors())
+    if(!ColorsEnabled())
     {
-        wattron(win, COLOR_PAIR(colornum(fg, bg)));
-        if (fg & COLOR_BRIGHT)
-        {
-            wattron(win, A_BOLD);
-        }
-        else
-        {
-            wattroff(win, A_BOLD);
-        }
+        wattroff(win, A_BOLD);
+        return;
+    }
+    wattron(win, COLOR_PAIR(colornum(fg, bg)));
+    if (fg & COLOR_BRIGHT)
+    {
+        wattron(win, A_BOLD);
+    }
+    else
+    {
+        wattroff(win, A_BOLD);
     }
 }
 

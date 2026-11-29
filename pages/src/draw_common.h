@@ -84,6 +84,11 @@ SOFTWARE.
 #define MOUSE_SCROLL_DOWN   (0x200000)
 
 
+// Returns true only when ncurses reports color support and colors have not
+// been disabled with --no-color.
+bool ColorsEnabled();
+void SetColorsEnabled(bool enabled);
+
 void init_colorpairs(void);
 int colornum(int fg, int bg);
 void setcolor(WINDOW *win, int fg, int bg);

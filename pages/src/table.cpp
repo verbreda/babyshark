@@ -127,7 +127,7 @@ void TableDef::DrawEntry(WINDOW *pWin, uint32_t entryIdx, uint32_t row)
 
         if(GetSelectedIdx() == (int32_t)entryIdx)
         {
-            if(has_colors())
+            if(ColorsEnabled())
             {
                 setcolor(pWin, 
                     m_config.GetSelectedTheme().colors[THEME_COLOR_SELECTED_FG], 
@@ -146,7 +146,7 @@ void TableDef::DrawEntry(WINDOW *pWin, uint32_t entryIdx, uint32_t row)
             
             if(GetSelectedIdx() == (int32_t)entryIdx)
             {
-                if(has_colors())
+                if(ColorsEnabled())
                 {
                     setcolor(pWin, 
                         m_config.GetSelectedTheme().colors[THEME_COLOR_SELECTED_FG], 

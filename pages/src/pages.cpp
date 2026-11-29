@@ -205,7 +205,7 @@ Pages::Pages(Data &data) : m_data(data)
 {
     m_pWin = m_session.Begin();
 
-    if(has_colors ())
+    if(ColorsEnabled())
     {
         use_default_colors();
         start_color ();
@@ -688,7 +688,7 @@ void Pages::ChangeMode(Mode_e newmode)
 
 void Pages::SetThemeColor(ThemeColor fg, ThemeColor bg)
 {
-    if(has_colors())
+    if(ColorsEnabled())
     {
         setcolor(m_pWin,
             GetConfig().GetThemeColor(fg),

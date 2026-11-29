@@ -39,6 +39,7 @@
 #include "port_list.h"
 #include "data.h"
 #include "pages.h"
+#include "draw_common.h"
 
 
 #ifndef VERSION
@@ -52,6 +53,7 @@ static void printUsage(const char *pProgName)
               << "Options:\n"
               << "  -h, --help        show this help and exit\n"
               << "  -v, --version     show the version and exit\n"
+              << "      --no-color    disable terminal colors\n"
               << "  config-file       optional XML configuration file to load\n";
 }
 
@@ -104,6 +106,11 @@ int main(int argc, char *argv[])
         {
             std::cout << VERSION << std::endl;
             return 0;
+        }
+        else if (!endOfOptions &&
+                 ((arg == "--no-color") || (arg == "--no-colors")))
+        {
+            SetColorsEnabled(false);
         }
         else if (!endOfOptions && !arg.empty() && (arg[0] == '-'))
         {

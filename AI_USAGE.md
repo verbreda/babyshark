@@ -26,8 +26,10 @@ AI was used for both analysis and implementation:
    application, poll-based idle capture, `periodUS = 0` as a no-sleep mode,
    terminal restoration on abnormal exit, chart spike clipping, and a runtime
    TX-thread cap based on `hardware_concurrency()`.
-4. Test/fuzz verification and cleanup of build and packaging scripts.
-5. Generation of `TODO.txt` (outstanding-improvements list) and this document.
+4. Added the `--no-color` / `--no-colors` command-line option and centralized
+   the ncurses color-state checks in `draw_common`.
+5. Test/fuzz verification and cleanup of build and packaging scripts.
+6. Generation of `TODO.txt` (outstanding-improvements list) and this document.
 
 ## Files touched by AI
 

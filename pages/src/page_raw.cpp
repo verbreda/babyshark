@@ -97,7 +97,7 @@ void PageRaw::DrawData()
 
     wmove(m_pWin, row, col);
 
-    if((has_colors()) && (GetPacketView()==PacketViewHex))
+    if(GetPacketView()==PacketViewHex)
     {
         setcolor(m_pWin, COLOR_BRIGHT_WHITE,
             GetConfig().GetThemeColor(THEME_COLOR_PRIMARY_BG));

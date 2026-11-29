@@ -126,7 +126,7 @@ void PageBase::NoticeMsg(const char *fmt, ...)
 
 void PageBase::SetThemeColor(ThemeColor fg, ThemeColor bg)
 {
-    if(has_colors())
+    if(ColorsEnabled())
     {
         setcolor(m_pWin,
             GetConfig().GetThemeColor(fg),

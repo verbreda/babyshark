@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_gen.h"
 #include "port.h"
@@ -117,7 +121,11 @@ uint32_t PageGen::GetRowCount(void)
 std::string PageGen::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    PortPCAP *pEntry = GetData().Ports[entryIdx];
+    if(entryIdx >= GetData().Ports.size())
+    {
+        return str;
+    }
+    PortPCAP *pEntry = GetData().Ports.at(entryIdx);
     if(pEntry != NULL)
     {
         switch(col)
@@ -166,7 +174,11 @@ uint32_t PageGen::GetHeaderCount(void)
 
 ThemeColor PageGen::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
-    PortPCAP *pEntry = GetData().Ports[entryIdx];
+    if(entryIdx >= GetData().Ports.size())
+    {
+        return THEME_COLOR_NORMAL_FG;
+    }
+    PortPCAP *pEntry = GetData().Ports.at(entryIdx);
 
     if(pEntry != NULL)
     {
@@ -234,14 +246,21 @@ void PageGen::DrawHeaders()
 bool PageGen::OnKeyPress(int ch)
 {
     uint32_t selectedPort = GetData().Ports.SelectedIdx();
+    PortPCAP *pSelectedPort = NULL;
+
+    if((selectedPort < GetData().Ports.size()) &&
+        (GetData().Ports.at(selectedPort) != NULL))
+    {
+        pSelectedPort = GetData().Ports.at(selectedPort);
+    }
 
 
     if((ch >= 'a') && (ch < ('a' + (int)GetConfig().PacketDefs.size())))
     {
         int pktDefIdx = ch - 'a';
-        if(selectedPort < GetData().Ports.size())
+        if(pSelectedPort != NULL)
         {
-            GetData().Ports.at(selectedPort)->SetTxPacket(GetConfig().PacketDefs[pktDefIdx]);
+            pSelectedPort->SetTxPacket(GetConfig().PacketDefs[pktDefIdx]);
             return true;
         }
     }
@@ -250,48 +269,70 @@ bool PageGen::OnKeyPress(int ch)
         switch(ch)
         {
             case ' ':
-            if(!GetData().Ports[selectedPort]->isActive)
+            if(pSelectedPort != NULL)
             {
-                GetData().Ports[selectedPort]->PortOpen();
-            }
+                if(!pSelectedPort->isActive)
+                {
+                    pSelectedPort->PortOpen();
+                }
 
-            if(!GetData().Ports[selectedPort]->isTxActive)
-            {
-                if(GetData().Ports[selectedPort]->TxPacket().name == "undefined")
+                if(!pSelectedPort->isTxActive)
                 {
-                    ErrorMsg("ERROR: need to assign packet definition to interface");
+                    if(pSelectedPort->TxPacket().name == "undefined")
+                    {
+                        ErrorMsg("ERROR: need to assign packet definition to interface");
+                    }
+                    else if(pSelectedPort->StartTransmit() != STATUS_OK)
+                    {
+                        ErrorMsg("ERROR: unable to start transmit");
+                    }
                 }
-                else if(GetData().Ports[selectedPort]->StartTransmit() != STATUS_OK)
+                else
                 {
-                    ErrorMsg("ERROR: unable to start transmit");
+                    pSelectedPort->StopTransmit();
                 }
-            }
-            else
-            {
-                GetData().Ports[selectedPort]->StopTransmit();
             }
 
             return true;
             break;
 
             case 'R':
-            GetData().Ports[selectedPort]->TxPacket().def.ethHdr.seqNo = 0;
-            break;
-
             case '+':
-                GetData().Ports[selectedPort]->TxPacket().def.ethHdr.seqNo++;
-                break;
-
             case '-':
-                GetData().Ports[selectedPort]->TxPacket().def.ethHdr.seqNo--;
-                break;
+            if(pSelectedPort != NULL)
+            {
+                //TX thread owns the live definition; modify a copy and let
+                //SetTxPacket() install it under the port mutex.
+                PktDef def = pSelectedPort->TxPacket();
+                if(ch == 'R')
+                {
+                    def.def.ethHdr.seqNo = 0;
+                }
+                else if(ch == '+')
+                {
+                    def.def.ethHdr.seqNo++;
+                }
+                else
+                {
+                    def.def.ethHdr.seqNo--;
+                }
+                pSelectedPort->SetTxPacket(def);
+            }
+            break;
 
             case 'A':
                 for (size_t i = 0; i < GetData().Ports.size(); i++)
                 {
-                    if (GetData().Ports[i]->TxPacket().def.ethHdr.isRTagged)
+                    PortPCAP *pPort = GetData().Ports.at(i);
+                    if(pPort == NULL)
                     {
-                        GetData().Ports[i]->TxPacket().def.ethHdr.seqNo = 0;
+                        continue;
+                    }
+                    PktDef def = pPort->TxPacket();
+                    if(def.def.ethHdr.isRTagged)
+                    {
+                        def.def.ethHdr.seqNo = 0;
+                        pPort->SetTxPacket(def);
                     }
                 }
                 break;

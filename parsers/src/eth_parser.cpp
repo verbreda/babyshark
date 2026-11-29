@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "eth_parser.h"
 #include <cstring>
 #include <cstdlib>
@@ -40,13 +44,17 @@ Status_t EthParser::Parse(const uint8_t * const pRawPacket,
 
         uint32_t offset = ETH_HDR_OFF_UNTAGGED_ETHTYPE;
 
-        while(offset < packetLenBytes-2)
+        while(NEED(pRawPacket, packetLenBytes, offset, 2))
         {
             ethType = PACK_U16_ARR(pRawPacket, offset);
             offset += 2;
 
             if((ethType == ETH_TYPE_STAG) || (ethType == ETH_TYPE_VLAN_DBL))
             {
+                if(!NEED(pRawPacket, packetLenBytes, offset, 2))
+                {
+                    return STATUS_ERROR;
+                }
                 isSTagged = true;
                 spcp = pRawPacket[offset]>>5;
                 sdei = (pRawPacket[offset]>>4)&0x1;
@@ -57,6 +65,10 @@ Status_t EthParser::Parse(const uint8_t * const pRawPacket,
             }
             else if(ethType == ETH_TYPE_VLAN)
             {
+                if(!NEED(pRawPacket, packetLenBytes, offset, 2))
+                {
+                    return STATUS_ERROR;
+                }
                 isCTagged = true;
                 pcp = pRawPacket[offset]>>5;
                 dei = (pRawPacket[offset]>>4)&0x1;
@@ -67,6 +79,10 @@ Status_t EthParser::Parse(const uint8_t * const pRawPacket,
             }
             else if(ethType == ETH_TYPE_RTAG)
             {
+                if(!NEED(pRawPacket, packetLenBytes, offset, 4))
+                {
+                    return STATUS_ERROR;
+                }
                 isRTagged = true;
                 //Skip the reserved field
                 offset += 2;
@@ -97,6 +113,28 @@ uint32_t EthParser::Build(
     uint8_t *pPacket, uint32_t packetMaxLen, uint8_t *pPayload, uint32_t payloadLenBytes)
 {
     uint32_t pktLen = 0;
+
+    uint32_t headerLenBytes = 12 + 2; //MAC addresses and untagged EtherType
+    if(isSTagged)
+    {
+        headerLenBytes += ETH_VLAN_TAG_LEN_B;
+    }
+    if(isCTagged)
+    {
+        headerLenBytes += ETH_VLAN_TAG_LEN_B;
+    }
+    if(isRTagged)
+    {
+        headerLenBytes += 6; //RTAG, reserved field and sequence number
+    }
+
+    uint64_t totalLen = (uint64_t)headerLenBytes + payloadLenBytes;
+    if((pPacket == NULL) ||
+        ((payloadLenBytes > 0) && (pPayload == NULL)) ||
+        (totalLen > UINT16_MAX) || (totalLen > packetMaxLen))
+    {
+        return 0;
+    }
 
     dstMac.ToByteArray(&pPacket[pktLen]);
     pktLen += ETH_ADDR_LEN_B;
@@ -134,7 +172,10 @@ uint32_t EthParser::Build(
     UNPACK_U16_ARR(pPacket, pktLen, ethType);
     pktLen += 2;
 
-    memcpy(&pPacket[pktLen], pPayload, payloadLenBytes);
+    if(payloadLenBytes > 0)
+    {
+        memmove(&pPacket[pktLen], pPayload, payloadLenBytes);
+    }
     pktLen += payloadLenBytes;
 
     return pktLen;

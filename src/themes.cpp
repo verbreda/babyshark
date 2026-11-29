@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "themes.h"
 #include "theme.h"
 #include "draw_common.h"
@@ -136,18 +140,23 @@ uint32_t Themes::NameToIndex(std::string name)
             return i;
         }
     }
-    return 0;
+    return THEME_INDEX_INVALID;
 }
 
 Theme & Themes::GetByIndex(uint32_t idx)
 {
+    static Theme invalidTheme = {"<invalid>", {0}};
+    if(idx >= m_themes.size())
+    {
+        return invalidTheme;
+    }
     return m_themes[idx];
 }
 
 Theme & Themes::GetByName(std::string name)
 {
     uint32_t idx = NameToIndex(name);
-    return m_themes[idx];
+    return GetByIndex(idx);
 }
 
 

@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 
 #include "pkt_defs.h"
 
@@ -43,7 +47,3 @@ PktDefs::~PktDefs()
     clear();
 }
 
-uint32_t PktDefs::SelectedIdx() 
-{ 
-    return m_selectedIdx; 
-}

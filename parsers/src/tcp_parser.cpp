@@ -22,7 +22,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "tcp_parser.h"
+#include "parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <sstream>
@@ -47,6 +52,11 @@ void TCPParser::Clear(void)
     isValid = false;
     urgentPtr = 0;
     optionCount = 0;
+    seg.seq = 0;
+    seg.ack = 0;
+    seg.len = 0;
+    seg.wnd = 0;
+    seg.ctl = 0;
 }
 
 
@@ -69,7 +79,7 @@ Status_t TCPParser::Parse(const uint8_t * const pIPPayload, uint32_t ipPayloadLe
 {
     Clear();
 
-    if((pIPPayload != NULL) && (ipPayloadLenBytes >= TCP_HDR_MIN_LEN_B))
+    if(NEED(pIPPayload, ipPayloadLenBytes, 0, TCP_HDR_MIN_LEN_B))
     {
         srcPort = PACK_U16(pIPPayload[0], pIPPayload[1]);
         dstPort = PACK_U16(pIPPayload[2], pIPPayload[3]);
@@ -83,84 +93,72 @@ Status_t TCPParser::Parse(const uint8_t * const pIPPayload, uint32_t ipPayloadLe
         checksum = PACK_U16(pIPPayload[16], pIPPayload[17]);
         urgentPtr = PACK_U16(pIPPayload[18], pIPPayload[19]);
 
-        optionCount = 0;
-        const uint8_t *pOption = &pIPPayload[20];
-        const uint8_t *pOptionLast = pOption + ((dataOffset - 5)*4);
-
-        seg.len = ipPayloadLenBytes - dataOffset*4;
-
-        *pSegPayload = &pIPPayload[dataOffset*4];
-        *pSegPayloadLen = seg.len;
-
-        while(pOption != pOptionLast)
+        if((dataOffset < 5) ||
+            ((uint32_t)dataOffset * 4 > ipPayloadLenBytes))
         {
-            TCPHdrOptionKind_t kind = (TCPHdrOptionKind_t)*pOption;
-            //uint8_t len = 0;
-            
-            switch(kind)
+            return STATUS_ERROR;
+        }
+
+        uint32_t hdrLenBytes = (uint32_t)dataOffset * 4;
+        seg.len = ipPayloadLenBytes - hdrLenBytes;
+
+        if(pSegPayload != NULL)
+        {
+            *pSegPayload = &pIPPayload[hdrLenBytes];
+        }
+        if(pSegPayloadLen != NULL)
+        {
+            *pSegPayloadLen = seg.len;
+        }
+
+        const uint8_t *pOption = &pIPPayload[TCP_HDR_MIN_LEN_B];
+        const uint8_t *pOptionLast = &pIPPayload[hdrLenBytes];
+
+        while(pOption < pOptionLast)
+        {
+            uint8_t kind = *pOption++;
+
+            if(kind == TCP_HDR_OPTION_KIND_END_LIST)
             {
-                case TCP_HDR_OPTION_KIND_END_LIST:
-                    return STATUS_OK;
                 break;
-                case TCP_HDR_OPTION_KIND_NOP:
-                    //ignore
-                    pOption++;
+            }
+            if(kind == TCP_HDR_OPTION_KIND_NOP)
+            {
+                //single-byte option
+                continue;
+            }
+
+            //Every other option needs at least a kind and a length byte.
+            if((uint32_t)(pOptionLast - pOption) < 1)
+            {
                 break;
-                case TCP_HDR_OPTION_KIND_MAX_SEG_SIZE:
-                    options[optionCount].kind = kind;
-                    pOption++;
-                    options[optionCount].length = 2; //must be 4
-                    pOption++;
-                    options[optionCount].data[0] = *pOption;
-                    pOption++;
-                    options[optionCount].data[1] = *pOption;
-                    pOption++;
-                    optionCount++;
+            }
+
+            uint8_t optLen = *pOption++;
+            if((optLen < 2) ||
+                ((uint32_t)(optLen - 2) >
+                    (uint32_t)(pOptionLast - pOption)))
+            {
+                return STATUS_ERROR;
+            }
+
+            if(optionCount >= TCP_MAX_OPTION_COUNT)
+            {
+                //No room to record more options; the header is still valid.
                 break;
-                case TCP_HDR_OPTION_KIND_WINDOW_SCALE:
-                    options[optionCount].kind = kind;
-                    pOption++;
-                    options[optionCount].length = 1; //must be 3
-                    options[optionCount].data[0] = *pOption;
-                    pOption++;
-                    optionCount++;
-                break;
-                case TCP_HDR_OPTION_KIND_SACK_PERMIT:
-                    options[optionCount].kind = kind;
-                    pOption++;
-                    options[optionCount].length = *pOption; //must be 2
-                    pOption++;
-                    optionCount++;
-                break;
-                case TCP_HDR_OPTION_KIND_SACK:
-                    options[optionCount].kind = kind;
-                    pOption++;
-                    options[optionCount].length = (*pOption); //must be 10, 18, 26, or 34 bits
-                    pOption++;
-                    memcpy(
-                        options[optionCount].data, 
-                        pOption, 
-                        8);
-                    pOption+=8;
-                    optionCount++;
-                break;
-                case TCP_HDR_OPTION_KIND_TIMESTAMP:
-                    options[optionCount].kind = kind;
-                    pOption++;
-                    options[optionCount].length = 8;
-                    pOption++;
-                    memcpy(
-                        options[optionCount].data, 
-                        pOption, 
-                        8);
-                    pOption+=8;
-                    optionCount++;
-                break;
-                default: 
-                    isValid = true;
-                    return STATUS_OK;
-                break;
-            };
+            }
+
+            uint32_t dataLen = MIN((uint32_t)optLen - 2,
+                (uint32_t)sizeof(options[0].data));
+            TCPHdrOption_t *pDest = &options[optionCount++];
+            pDest->kind = kind;
+            pDest->length = (uint8_t)dataLen;
+            memset(pDest->data, 0, sizeof(pDest->data));
+            if(dataLen > 0)
+            {
+                memcpy(pDest->data, pOption, dataLen);
+            }
+            pOption += optLen - 2;
         }
 
         isValid = true;
@@ -218,7 +216,7 @@ void TCPPortToStr(uint16_t portNo, char * portName)
         break;
         case 161:
         case 162:
-        strcpy(portName, "IMAP");
+        strcpy(portName, "SNMP");
         break;
         case 389:
         strcpy(portName, "LDAP");
@@ -276,7 +274,7 @@ std::string TCPParser::ToString(void)
 
     for(uint32_t o = 0; o < optionCount; o++)
     {
-        ss << "\tOption kind: " << std::dec << options[o].kind << std::endl;
+        ss << "\tOption kind: " << std::dec << unsigned(options[o].kind) << std::endl;
         ss << "\tOption length: " << std::dec << unsigned(options[o].length) << std::endl;
         ss << "\tOption data: ";
         for(uint32_t ol = 0; ol < options[o].length; ol++)

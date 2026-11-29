@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef DATA_H
 #define DATA_H
 
@@ -36,21 +40,23 @@ SOFTWARE.
 #include "igmpdata.h"
 #include "config.h"
 
+#include <atomic>
 #include <string>
 
 class Data
 {
-    bool m_isRunning;
-    bool m_isPaused;
-    bool m_showWireStats;
-    bool m_showPortNames;
-    bool m_enableMouse;
+    std::atomic<bool> m_isRunning;
+    std::atomic<bool> m_isPaused;
+    std::atomic<bool> m_showWireStats;
+    std::atomic<bool> m_showPortNames;
+    std::atomic<bool> m_enableMouse;
 
     std::string m_configFilePath;
     
     public:
 
     Data();
+    explicit Data(const std::string& configFilePath);
     ~Data();
 
     std::string GetConfigFilePath() { return m_configFilePath; }
@@ -58,7 +64,7 @@ class Data
     void LoadInterfaces();
 
     void SetPortNames(bool enabled) { m_showPortNames = enabled; }
-    bool IsPortNamesEnabled(void) { return m_showPortNames; }
+    bool IsPortNamesEnabled(void) { return m_showPortNames.load(); }
 
     void SetWireStats();
     void SetDataStats();

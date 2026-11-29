@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PORT_H
 #define PORT_H
 
@@ -32,10 +36,22 @@ SOFTWARE.
 #include "ipv4_address.h"
 #include <mutex>
 #include <thread>
+#include <vector>
 #include "pkt_parser.h"
 #include "pkt_defs.h"
+#include <atomic>
 
-#define TX_MAX_THREADS 32
+// Transmit threads are bounded by the CPU capacity of the machine this
+// binary is running on (hardware_concurrency() can return 0 on some systems).
+inline uint32_t MaxTxThreads()
+{
+    static const uint32_t cores = []() -> uint32_t
+    {
+        uint32_t n = std::thread::hardware_concurrency();
+        return (n == 0) ? 1u : n;
+    }();
+    return cores;
+}
 
 class PortPCAP;
 
@@ -54,9 +70,11 @@ class PortPCAP
 
     char m_pcap_errbuf[PCAP_ERRBUF_SIZE];
     PktDef m_txPktDef;
+    uint32_t m_noTxThreads;
 
     std::thread m_captureThreadRef;
-    std::thread m_transmitThreadRef[TX_MAX_THREADS];
+    // Sized at runtime to the actual number of transmit threads started.
+    std::vector<std::thread> m_transmitThreadRef;
 
     void captureThread();
     void transmitThread();
@@ -70,8 +88,8 @@ class PortPCAP
     fPCAPTransmitCallback m_txCallback;
     void * m_pRef;
 
-    bool isActive = false;
-    bool isTxActive = false;
+    std::atomic<bool> isActive{false};
+    std::atomic<bool> isTxActive{false};
 
 
     public:
@@ -81,7 +99,13 @@ class PortPCAP
     void SetRxCallback(fPCAPRecvCallback rxCallback, void * pRef);
     void SetTxCallback(fPCAPTransmitCallback txCallback, void * pRef);
 
-    PktDef & TxPacket() { return m_txPktDef; }
+    // Return a snapshot under the mutex: callers must not touch m_txPktDef
+    // directly while the transmit thread is updating its sequence number.
+    PktDef TxPacket()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_txPktDef;
+    }
     void SetTxPacket(const PktDef &txPktDef);
     Status_t PortOpen();
     Status_t PortClose();

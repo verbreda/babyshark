@@ -22,11 +22,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef IPV6_ADDRESS_H
 #define IPV6_ADDRESS_H
 
 #define IPV6_ADDRESS_SIZE 16
-#define IPV6_MAX_STR_LEN 20 //includes null
+#define IPV6_MAX_STR_LEN 46 //includes null, longest RFC 5952 text form
 
 #define IPV6_FORMAT "%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx"
 #define IPV6_VARS(var)  (var)[0],(var)[1],(var)[2],(var)[3], \
@@ -47,30 +51,34 @@ class IPv6Address
 
     void Zero();
 
-    std::string ToString(void);
+    std::string ToString(void) const;
 
     Status_t FromString(const char *const str);
 
-    uint32_t ToUint32(void);
+    // Limited convenience accessor: returns only the first four bytes of the
+    // 128-bit address (in network byte order). Use ToByteArray() to obtain
+    // the complete address.
+    uint32_t ToUint32(void) const;
 
     void FromUint32(uint32_t val);
 
     void FromByteArray(const uint8_t * const pArray);
 
-    void ToByteArray(uint8_t * const pArray);
+    void ToByteArray(uint8_t * const pArray) const;
 
+    IPv6Address(const IPv6Address& other) = default;
     void operator=(const IPv6Address& other);
 
     void operator=(uint32_t val) ;
 
-    bool operator==(const IPv6Address& other);
+    bool operator==(const IPv6Address& other) const;
 
-    bool operator!=(const IPv6Address& other);
+    bool operator!=(const IPv6Address& other) const;
 
-    bool operator<(const IPv6Address& other);
-    bool operator>(const IPv6Address& other);
-    bool operator>=(const IPv6Address& other);
-    bool operator<=(const IPv6Address& other);
+    bool operator<(const IPv6Address& other) const;
+    bool operator>(const IPv6Address& other) const;
+    bool operator>=(const IPv6Address& other) const;
+    bool operator<=(const IPv6Address& other) const;
 };
 
 #endif

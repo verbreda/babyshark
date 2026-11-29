@@ -22,32 +22,45 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PARSER_H
 #define PARSER_H
 
 #include "common.h"
 
+// Bounds check for protocol parsers: verifies that the buffer is present and
+// that [offset, offset + n) lies entirely inside it, without underflowing.
+#define NEED(pBuffer, bufLen, offset, n) \
+    (((pBuffer) != NULL) && \
+     ((uint64_t)(offset) <= (uint64_t)(bufLen)) && \
+     ((uint64_t)(n) <= (uint64_t)(bufLen) - (uint64_t)(offset)))
+
 struct Parser
 {
     virtual void Clear(void) = 0;
     
-    virtual Status_t Parse(const uint8_t * const pRawPacket, 
-        uint32_t packetLenBytes, const uint8_t **pPayload, uint32_t *pPayloadLen)
+    // Default implementations reject everything. Parameter names are omitted
+    // so derived classes are not forced to mirror this interface's names.
+    virtual Status_t Parse(const uint8_t * const,
+        uint32_t, const uint8_t **, uint32_t *)
     {
         return STATUS_ERROR;
     }
 
-    virtual Status_t Parse(const uint8_t * const pRawPacket, 
-        uint32_t packetLenBytes) 
-    { 
-        return STATUS_ERROR; 
+    virtual Status_t Parse(const uint8_t * const,
+        uint32_t)
+    {
+        return STATUS_ERROR;
     }
 
     
-    virtual uint32_t Build(uint8_t *pPacket, uint32_t packetMaxLen, 
-        uint8_t *pPayload, uint32_t payloadLen)
-    { 
-        return 0; 
+    virtual uint32_t Build(uint8_t *, uint32_t,
+        uint8_t *, uint32_t)
+    {
+        return 0;
     }
 
     virtual std::string ToString(void) = 0;

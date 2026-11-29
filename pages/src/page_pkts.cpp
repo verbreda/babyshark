@@ -22,9 +22,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_pkts.h"
 #include "data.h"
+#include "port.h"
+#include <cstdio>
 
 #define PAGE_PKTS_COL_LIST_START (COL_S + COL_S_WIDTH + COL_GAP)
 
@@ -71,15 +77,15 @@ static Status_t inputVlanTagged(PktDef &def)
 }
 static Status_t inputVID(PktDef &def)
 {
-    return InputU16("Enter VID [0-4096]: ", &def.def.ethHdr.vid, 0, 4096);
+    return InputU16("Enter VID [0-4095]: ", &def.def.ethHdr.vid, 0, 4095);
 }
 static Status_t inputDSCP(PktDef &def)
 {
-    return InputU8("Enter DSCP (ToS) [0-63]: ", &def.def.ipHdr.DSCP, 0, 64);
+    return InputU8("Enter DSCP (ToS) [0-63]: ", &def.def.ipHdr.DSCP, 0, 63);
 }
 static Status_t inputECN(PktDef &def)
 {
-    return InputU8("Enter ECN [0-3]: ", &def.def.ipHdr.ECN, 0, 4);
+    return InputU8("Enter ECN [0-3]: ", &def.def.ipHdr.ECN, 0, 3);
 }
 
 static Status_t inputPCP(PktDef &def)
@@ -139,11 +145,14 @@ static Status_t inputPayLenB(PktDef &def)
 }
 static Status_t inputPeriodUs(PktDef &def)
 {
-    return InputU32("Period (us): ", &def.periodUS, 0, 10000000u);
+    // 0 disables the sleep and transmits at maximum rate.
+    return InputU32("Period (us) [0=no sleep]: ", &def.periodUS, 0, 10000000u);
 }
 static Status_t inputNoThreads(PktDef &def)
 {
-    return InputU32("No threads [1-32]: ", &def.noThreads, 1, 32);
+    char prompt[64];
+    snprintf(prompt, sizeof(prompt), "No threads [1-%u]: ", MaxTxThreads());
+    return InputU32(prompt, &def.noThreads, 1, MaxTxThreads());
 }
 static Status_t inputRTagged(PktDef &def)
 {
@@ -335,22 +344,34 @@ void PagePkts::DrawData()
        
             m_pktDataRows = pkt.def.pktLenB/16;
 
-            pkt.def.payloadLen = pkt.def.pktLenB - pkt.def.GetPktOverhead();
+            uint32_t overheadB = MIN(pkt.def.GetPktOverhead(), (uint32_t)ETH_MAX_PKT_LEN_B);
+            if(pkt.def.pktLenB < overheadB)
+            {
+                pkt.def.pktLenB = overheadB;
+            }
+            if(pkt.def.pktLenB > ETH_MAX_PKT_LEN_B)
+            {
+                pkt.def.pktLenB = ETH_MAX_PKT_LEN_B;
+            }
+            pkt.def.payloadLen = pkt.def.pktLenB - overheadB;
 
             static uint32_t seqNo = 0;
             uint8_t payload[ETH_MAX_PKT_LEN_B];
             UNPACK_U32_ARR(payload, 0, seqNo);
 
-            for(uint32_t i=4; i< pkt.def.payloadLen; i++)
+            for(uint32_t i = 4; (i < sizeof(payload)) && (i < pkt.def.payloadLen); i++)
             {
                 payload[i] = (uint8_t)(seqNo+i)%255;
             }
-            pkt.def.Build(pkt.def.lastPacket, payload);
+            uint32_t builtLen = pkt.def.Build(pkt.def.lastPacket, payload);
 
-            DrawPacketHexView(pkt.def, PKT_VIEW_START, PAGE_PKTS_COL_HEX_START,
-                PKT_VIEW_ROWS,
-                m_pageCols - PAGE_PKTS_COL_HEX_START,
-                m_hexViewRowStartOffset, false);
+            if(builtLen > 0)
+            {
+                DrawPacketHexView(pkt.def, PKT_VIEW_START, PAGE_PKTS_COL_HEX_START,
+                    PKT_VIEW_ROWS,
+                    m_pageCols - PAGE_PKTS_COL_HEX_START,
+                    m_hexViewRowStartOffset, false);
+            }
         }
         SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
         mvwprintw(m_pWin, GetInputRow(), PAGE_INPUT_COL, "[TAB] preview/edit; Ctrl+up/down to scroll");
@@ -422,6 +443,7 @@ bool PagePkts::OnKeyPress(int ch)
 
             case 'D':
             cfg.PacketDefs.erase(std::next(cfg.PacketDefs.begin(), selectedIdx));
+            cfg.PacketDefs.ClampSelection();
             return true;
             break;
 

@@ -3,36 +3,41 @@ The MIT License (MIT)
 
 Copyright (c) 2023 David Verbree
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of 
-this software and associated documentation files (the "Software"), to deal in 
-the Software without restriction, including without limitation the rights to 
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
 use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so, 
+the Software, and to permit persons to whom the Software is furnished to do so,
 subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all 
+The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, 
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE 
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
 
 #ifndef PKT_STATS_H
 #define PKT_STATS_H
 
 #include "common.h"
 #include <mutex>
+#include <cstddef>
 
 #define BIN_CNT 10000 // one sum per ms for 10 s
 
 class PktStats
 {
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
 
     uint64_t m_sumsDataB[BIN_CNT];
     uint64_t m_sumsWireB[BIN_CNT];
@@ -53,52 +58,70 @@ class PktStats
     public:
 
     PktStats();
+    PktStats(const PktStats& other);
 
     void AddToStats(uint32_t pktLenB);
     void ClearStats();
     void UpdateBandwidth(uint32_t windowMS);
 
-    uint64_t GetLastUpdateTimeMS(void) { return m_lastUpdateTimeMS; }
-
-    uint64_t TotalDataBytes()
+    uint64_t GetLastUpdateTimeMS(void) const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_lastUpdateTimeMS;
+    }
+
+    uint64_t TotalDataBytes() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_totalDataBytes;
     }
 
-    void GetWireMbps(double *pArrMbps, uint32_t cnt, uint64_t windowMS);
+    void GetWireMbps(double *pArrMbps, uint32_t cnt, uint64_t windowMS) const;
 
-    uint64_t TotalWireBytes()
+    uint64_t TotalWireBytes() const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_totalWireBytes;
     }
 
-    uint64_t TotalPkts()
+    uint64_t TotalPkts() const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_totalPkts;
     }
-    uint64_t AgeMS()
+
+    uint64_t AgeMS() const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_ageUS/1000;
     }
-    uint64_t PeakDataBandwidth(void)
+
+    uint64_t PeakDataBandwidth(void) const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_bpsDataPeak;
     }
-    uint64_t DataBandwidth(void)
+
+    uint64_t DataBandwidth(void) const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_bpsDataLast;
     }
-    uint64_t PeakWireBandwidth(void)
+
+    uint64_t PeakWireBandwidth(void) const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_bpsWirePeak;
     }
-    uint64_t WireBandwidth(void)
+
+    uint64_t WireBandwidth(void) const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_bpsWireLast;
     }
 };
 
 
-void Base10ToSIStr(uint64_t cnt, char * siStr);
+void Base10ToSIStr(uint64_t cnt, char *siStr, size_t size);
 
 #endif

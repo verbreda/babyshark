@@ -1,32 +1,55 @@
+# AI-assisted: portions of this file were generated or modified with AI
+# assistance (OpenCode / Big Pickle) and reviewed by the maintainer.
+# Licensed under the MIT License; see LICENSE and AI_USAGE.md.
+
 cmake_minimum_required(VERSION 3.13)
 project(babyshark VERSION 2.6 LANGUAGES CXX)
 
 find_program(XXD_BIN NAMES xxd)
+if(NOT XXD_BIN)
+  message(FATAL_ERROR "xxd is required to generate help.cpp")
+endif()
 
 message("${CMAKE_PROJECT_NAME} version ${CMAKE_PROJECT_VERSION}")
 
-FILE(GLOB CPP_SOURCES_NO_MAIN src/*.cpp)
+FILE(GLOB CPP_SOURCES_NO_MAIN CONFIGURE_DEPENDS src/*.cpp)
 LIST(REMOVE_ITEM CPP_SOURCES_NO_MAIN
   ${CMAKE_SOURCE_DIR}/src/main.cpp)
 
 SET(CMAKE_CXX_STANDARD 17)
 SET(CMAKE_CXX_STANDARD_REQUIRED ON)
-SET(CMAKE_CXX_FLAGS "-Wall -std=c++17")
-SET(CMAKE_CXX_FLAGS "-Wall")
-SET(CMAKE_CXX_FLAGS_DEBUG "-g -O0 -DDEBUG" )
-SET(CMAKE_CXX_FLAGS_RELEASE "-Werror -DNDEBUG" )
+# Do not overwrite CMAKE_CXX_FLAGS: user/tool-provided flags (sanitizers, etc.)
+# must survive configuration. Warnings are applied per-target below.
+add_compile_options(-Wall)
+option(BABYSHARK_WEXTRA "Enable extra compiler warnings" OFF)
+if(BABYSHARK_WEXTRA)
+  add_compile_options(-Wextra)
+endif()
 SET(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 SET(CMAKE_COLOR_DIAGNOSTICS ON)
+
+option(BABYSHARK_WERROR "Treat compiler warnings as errors" OFF)
+if(BABYSHARK_WERROR)
+  add_compile_options(-Werror)
+endif()
+
+option(BABYSHARK_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
+if(BABYSHARK_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
 
 add_compile_definitions(VERSION=\"${CMAKE_PROJECT_VERSION}\")
 
 if (CMAKE_BUILD_TYPE MATCHES "tests")
-	add_subdirectory(googletest-src EXCLUDE_FROM_ALL)
-  SET(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -fprofile-arcs -ftest-coverage")
-  SET(CMAKE_EXE_LINKER_FLAGS  "${CMAKE_EXE_LINKER_FLAGS} -lgcov --coverage")
+	# googletest is optional; see parsers/CMakeLists.txt for the test setup.
+  add_compile_options(-fprofile-arcs -ftest-coverage)
+  add_link_options(--coverage)
 endif()
 
-include_directories(PRIVATE src pages/src parsers/src)
+# "PRIVATE" is not valid for include_directories(); it used to be added as a
+# literal, non-existent include directory on every compile command.
+include_directories(src pages/src parsers/src)
 add_subdirectory(pages)
 add_subdirectory(parsers)
 add_library(commonlib STATIC ${CPP_SOURCES_NO_MAIN})
@@ -38,7 +61,9 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE commonlib parserslib pagesli
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/help.cpp
     DEPENDS ${CMAKE_SOURCE_DIR}/help.txt
-    COMMAND ${CMAKE_SOURCE_DIR}/scripts/gen_help_cpp.sh ${CMAKE_SOURCE_DIR}/help.txt ${CMAKE_CURRENT_BINARY_DIR}/help.cpp)
+    COMMAND ${CMAKE_COMMAND} -E env XXD_BIN=${XXD_BIN}
+            ${CMAKE_SOURCE_DIR}/scripts/gen_help_cpp.sh
+            ${CMAKE_SOURCE_DIR}/help.txt ${CMAKE_CURRENT_BINARY_DIR}/help.cpp)
 
 #Install instructions for main executable
 install(TARGETS ${CMAKE_PROJECT_NAME}

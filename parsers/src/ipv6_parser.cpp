@@ -22,7 +22,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "ipv6_parser.h"
+#include "parser.h"
 #include <string.h>
 #include "checksum16.h"
 #include <sstream>
@@ -33,7 +38,7 @@ Status_t IPV6Parser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLe
     const uint8_t **pPayload, uint32_t *pPayloadLen)
 {
     Clear();
-    if((pIPPayload != NULL)&&(ipPayloadLen>=IPV6_HDR_LEN_B))
+    if(NEED(pIPPayload, ipPayloadLen, 0, IPV6_HDR_LEN_B))
     {
         version = pIPPayload[0]>>4;
         if(version == 6)
@@ -45,6 +50,13 @@ Status_t IPV6Parser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLe
                 (uint32_t)pIPPayload[3];
             
             payloadLengthB = PACK_U16_ARR(pIPPayload, 4);
+
+            //A zero payload length denotes a jumbogram, which is unsupported.
+            if(payloadLengthB == 0)
+            {
+                return STATUS_ERROR;
+            }
+
             protocol = pIPPayload[6];
             hopLimit = pIPPayload[7];
             srcAddress.FromByteArray(&pIPPayload[8]);
@@ -56,7 +68,8 @@ Status_t IPV6Parser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLe
             }
             if(pPayloadLen != NULL)
             {
-                *pPayloadLen = (uint32_t)payloadLengthB;
+                *pPayloadLen = MIN((uint32_t)payloadLengthB,
+                    ipPayloadLen - IPV6_HDR_LEN_B);
             }
             isValid = true;
             return STATUS_OK;

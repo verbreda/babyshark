@@ -22,18 +22,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef IPV4_PARSER_H
 #define IPV4_PARSER_H
 
 #include "common.h"
 #include <cstring>
-#include <stdlib.h>
-#include <time.h>
-#include <sys/time.h>
 
 #include "ipv4_address.h"
 
 #define IPV4_MIN_HDR_LEN_B 20 //without options
+#define IPV4_INITIAL_IDENTIFICATION 0x1234
 
 #define IPV4_FLAG_NONE (1<<0)
 #define IPV4_FLAG_DONT_FRAGMENT (1<<1)
@@ -70,14 +72,6 @@ struct IPV4Parser
 
     IPV4Parser()
     {
-	#if HAVE_ARC4RANDOM
-        srand(arc4random());
-	#else
-	struct timeval tv;
-	gettimeofday(&tv, NULL);
-	srand(tv.tv_usec);
-	#endif
-
         Clear();
     }
 
@@ -90,7 +84,7 @@ struct IPV4Parser
         DSCP = 0;
         ECN = 0;
         totalLength = 20;
-        identification = rand();
+        identification = IPV4_INITIAL_IDENTIFICATION;
         flags = 0;
         fragmentOffset = 0;
         timeToLive = 128;

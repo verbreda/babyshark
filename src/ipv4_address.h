@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef IPV4_ADDRESS_H
 #define IPV4_ADDRESS_H
 
@@ -47,34 +51,35 @@ class IPv4Address
 
     void Zero();
 
-    std::string ToString();
+    std::string ToString() const;
 
     Status_t FromString(const char *const str);
 
-    uint32_t ToUint32(void);
+    uint32_t ToUint32(void) const;
 
     void FromUint32(uint32_t val);
 
     void FromByteArray(const uint8_t * const pArray);
 
-    void ToByteArray(uint8_t * const pArray);
+    void ToByteArray(uint8_t * const pArray) const;
 
+    IPv4Address(const IPv4Address& other) = default;
     void operator=(const IPv4Address& other);
 
     void operator=(uint32_t val) ;
 
-    bool operator==(const IPv4Address& other);
+    bool operator==(const IPv4Address& other) const;
 
-    bool operator!=(const IPv4Address& other);
+    bool operator!=(const IPv4Address& other) const;
 
-    bool operator<(const IPv4Address& other);
-    bool operator>(const IPv4Address& other);
-    bool operator>=(const IPv4Address& other);
-    bool operator<=(const IPv4Address& other);
+    bool operator<(const IPv4Address& other) const;
+    bool operator>(const IPv4Address& other) const;
+    bool operator>=(const IPv4Address& other) const;
+    bool operator<=(const IPv4Address& other) const;
 
-    bool IsMulticast(void);
+    bool IsMulticast(void) const;
 
-    MACAddress ToMulticastMac(void);
+    MACAddress ToMulticastMac(void) const;
 };
 
 #endif

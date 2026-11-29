@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef IGMP_PARSER_H
 #define IGMP_PARSER_H
 
@@ -114,7 +118,7 @@ struct IGMPParser
     //V3 queries only
     bool sFlag;
     uint8_t querierRobustness;
-    uint8_t queryIntervalS; //in seconds
+    uint32_t queryIntervalS; //in seconds, with legacy x100 scaling
 
     std::vector<IPv4Address> querySources;
 
@@ -129,6 +133,11 @@ struct IGMPParser
 
     void Clear(void)
     {
+        type = (IGMPType)0;
+        maxRespTimeMS = 0;
+        sFlag = false;
+        querierRobustness = 0;
+        queryIntervalS = 0;
         groupAddress.Zero();
         querySources.clear();
         v3Report.Clear();
@@ -139,36 +148,67 @@ struct IGMPParser
 
     bool IsEqual(const IGMPParser &pOther)
     {
-        if(isValid != pOther.isValid)
+        if((isValid != pOther.isValid) || (type != pOther.type))
+        {
+            return false;
+        }
+        if(!isValid)
+        {
+            return true;
+        }
+        if((groupAddress != pOther.groupAddress) ||
+            (maxRespTimeMS != pOther.maxRespTimeMS))
+        {
+            return false;
+        }
 
+        if(type == IGMP_TYPE_V3_REPORT)
         {
-            return false;
-        }
-        else if(type != pOther.type)
-        {
-            return false;
-        }
-        else
-        {
-            if(type == IGMP_TYPE_V3_REPORT)
+            if(v3Report.groupRecords.size() !=
+                pOther.v3Report.groupRecords.size())
             {
-                if(groupAddress != pOther.groupAddress)
+                return false;
+            }
+
+            for(size_t i = 0; i < v3Report.groupRecords.size(); i++)
+            {
+                const IGMPV3GroupRecord &rec = v3Report.groupRecords[i];
+                const IGMPV3GroupRecord &otherRec =
+                    pOther.v3Report.groupRecords[i];
+
+                if((rec.recordType != otherRec.recordType) ||
+                    (rec.mcastAddr != otherRec.mcastAddr) ||
+                    (rec.sources.size() != otherRec.sources.size()))
                 {
                     return false;
                 }
-                //Todo: go through sources
-            }
-            else
-            {
-                if(groupAddress == pOther.groupAddress)
+                for(size_t j = 0; j < rec.sources.size(); j++)
                 {
-                    return true;
+                    if(rec.sources[j] != otherRec.sources[j])
+                    {
+                        return false;
+                    }
                 }
             }
-            
-
+            return true;
         }
-        return false;
+
+        if((sFlag != pOther.sFlag) ||
+            (querierRobustness != pOther.querierRobustness) ||
+            (queryIntervalS != pOther.queryIntervalS) ||
+            (querySources.size() != pOther.querySources.size()))
+        {
+            return false;
+        }
+        for(size_t i = 0; i < querySources.size(); i++)
+        {
+            if(querySources[i] != pOther.querySources[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
    

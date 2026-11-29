@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 
 #include "pages.h"
 #include "page_l2.h"
@@ -38,6 +42,42 @@ SOFTWARE.
 #include "page_options.h"
 #include "data.h"
 #include <unistd.h>
+
+WINDOW *NcursesSession::Begin()
+{
+    if(m_active)
+    {
+        return stdscr;
+    }
+
+    WINDOW *pWin = initscr();
+    m_active = (pWin != NULL);
+    return pWin;
+}
+
+void NcursesSession::End()
+{
+    if(!m_active)
+    {
+        return;
+    }
+    m_active = false;
+    RestoreTerminal();
+}
+
+void RestoreTerminal()
+{
+    // Function-local flag keeps repeated calls (including those from signal
+    // and terminate handlers) from calling endwin() more than once.
+    static bool restored = false;
+    if(restored)
+    {
+        return;
+    }
+    restored = true;
+    endwin();
+}
+
 
 static const char * g_shark =
     " ____          ______     __   _____ _    _          _____  _  __\n"
@@ -112,7 +152,7 @@ void Pages::ShowSplash(void)
 
     char msg[1024];
 
-    sprintf(msg,
+    snprintf(msg, sizeof(msg),
         "%s\n"
         "\n"
         "Network Sniffer\n"
@@ -140,7 +180,11 @@ void Pages::ShowSplash(void)
         switch(msg[i])
         {
             default:
-            mvwaddch(m_pWin, row, col++, msg[i]);
+            if((row < m_pageRows) && (col < m_pageCols))
+            {
+                mvwaddch(m_pWin, row, col, msg[i]);
+            }
+            col++;
             break;
             case '\n':
             row++;
@@ -159,7 +203,7 @@ void Pages::ShowSplash(void)
 
 Pages::Pages(Data &data) : m_data(data)
 {
-    m_pWin = initscr();
+    m_pWin = m_session.Begin();
 
     if(has_colors ())
     {
@@ -322,7 +366,7 @@ bool Pages::OnModeBarClicked(int c)
 
     for(Mode_e m = MODE_IFACES; m < MODE_COUNT; ++m)
     {
-        if((c >= col) && (c <= (col+6)))
+        if((c >= col) && (c < (col+6)))
         {
             ChangeMode(m);
             return true;
@@ -457,6 +501,7 @@ bool Pages::OnKeyPress(int ch)
             break;
 
             case 'p':
+            case 'P':
             m_data.Pause();
             break;
 
@@ -469,6 +514,73 @@ bool Pages::OnKeyPress(int ch)
     retval = m_refreshPage;
     return retval;
 }
+
+static bool IsEscapeKeyComplete(const int *keySeq, int seqCnt)
+{
+    if((seqCnt <= 0) || (keySeq[0] != ASCII_KEY_ESC))
+    {
+        return false;
+    }
+    if(seqCnt < 2)
+    {
+        return true; //lone ESC
+    }
+    if(keySeq[1] != ASCII_KEY_LBRACK)
+    {
+        return true;
+    }
+    if(seqCnt == 2)
+    {
+        return false;
+    }
+    if(seqCnt == 3)
+    {
+        int key = keySeq[2];
+        return (key == 'A') || (key == 'B') ||
+            (key == 'H') || (key == 'F') || (key == 48) || (key == 46);
+    }
+
+    //Modifier sequences are only complete once the final character arrived.
+    return seqCnt >= 6;
+}
+
+static int EscapeKeyToSpecial(const int *keySeq, int seqCnt)
+{
+    int key = keySeq[seqCnt-1];
+
+    if(keySeq[0] != ASCII_KEY_ESC)
+    {
+        return 0;
+    }
+    if(keySeq[1] != ASCII_KEY_LBRACK)
+    {
+        return 0;
+    }
+
+    if((seqCnt == 3) ||
+        ((seqCnt >= 6) && (keySeq[2] == '1') && (keySeq[3] == ';') &&
+         ((keySeq[4] == '5') || (keySeq[4] == '6'))))
+    {
+        switch(key)
+        {
+            case 'B':
+            return KEY_CTRL_DN;
+            case 'A':
+            return KEY_CTRL_UP;
+            case 'H':
+            case 48:
+            return KEY_CTRL_HOME;
+            case 'F':
+            case 46:
+            return KEY_CTRL_END;
+            default:
+            break;
+        };
+    }
+
+    return 0;
+}
+
 
 void Pages::GuiThread(void)
 {
@@ -486,66 +598,28 @@ void Pages::GuiThread(void)
         {
             keySeq[seqCnt++] = ch;
             //printf("Seq: %u Key: 0x%04x ", seqCnt, ch);
-            if(seqCnt>=6)
-            {
-                //Check for asci sequence
-                if(
-                    (keySeq[0] == ASCII_KEY_ESC) &&
-                    (keySeq[1] == '[') &&
-                    (keySeq[2] == '1') &&
-                    (keySeq[3] == ';') &&
-                    (keySeq[4] == '5'))
-                {
-                    if(keySeq[5] == 'B')
-                    {
-                        keySeq[0] = KEY_CTRL_DN;
-                        seqCnt = 1;
-                    }
-                    else if(keySeq[5] == 'A')
-                    {
-                        keySeq[0] = KEY_CTRL_UP;
-                        seqCnt = 1;
-                    }
-                    else if(keySeq[5] == 48)
-                    {
-                        keySeq[0] = KEY_CTRL_HOME;
-                        seqCnt = 1;
-                    }
-                    else if(keySeq[5] == 46)
-                    {
-                        keySeq[0] = KEY_CTRL_END;
-                        seqCnt = 1;
-                    }
-                }
 
+            if(seqCnt >= 6)
+            {
+                //Max sequence length reached; consume what we have.
+                int specialKey = EscapeKeyToSpecial(keySeq, seqCnt);
+                if(specialKey != 0)
+                {
+                    keySeq[0] = specialKey;
+                    seqCnt = 1;
+                }
                 break;
             }
-            else if(seqCnt == 3)
+
+            //Only stop once a complete sequence has been consumed, so that
+            //6-byte modifier sequences (e.g. ESC [ 1 ; 5 A) are reachable.
+            if(IsEscapeKeyComplete(keySeq, seqCnt))
             {
-                if(
-                    (keySeq[0] == ASCII_KEY_ESC) &&
-                    (keySeq[1] == '['))
+                int specialKey = EscapeKeyToSpecial(keySeq, seqCnt);
+                if(specialKey != 0)
                 {
-                    if(keySeq[2] == 'B')
-                    {
-                        keySeq[0] = KEY_CTRL_DN;
-                        seqCnt = 1;
-                    }
-                    else if(keySeq[2] == 'A')
-                    {
-                        keySeq[0] = KEY_CTRL_UP;
-                        seqCnt = 1;
-                    }
-                    else if(keySeq[2] == 48)
-                    {
-                        keySeq[0] = KEY_CTRL_HOME;
-                        seqCnt = 1;
-                    }
-                    else if(keySeq[2] == 46)
-                    {
-                        keySeq[0] = KEY_CTRL_END;
-                        seqCnt = 1;
-                    }
+                    keySeq[0] = specialKey;
+                    seqCnt = 1;
                 }
                 break;
             }
@@ -598,7 +672,7 @@ void Pages::GuiThread(void)
 
         usleep(50000);
     }
-    endwin();
+    m_session.End();
 }
 
 

@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "theme.h"
 #include "draw_common.h"
 
@@ -86,8 +90,8 @@ const char * ThemeColorEnumToString(ThemeColor tc)
         break;
 
         default:
-        break;
+        return "UNKNOWN";
     };
 
-    return NULL;
+    return "UNKNOWN";
 }

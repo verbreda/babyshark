@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_l2.h"
 #include "streamlist.h"
@@ -231,36 +235,36 @@ std::string PageL2::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 case COL_IDX_BYTES:
                 if(GetData().IsWireStats())
                 {
-                    Base10ToSIStr(pItem->TotalWireBytes(), tmpStr);
+                    Base10ToSIStr(pItem->TotalWireBytes(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 else
                 {
-                    Base10ToSIStr(pItem->TotalDataBytes(), tmpStr);
+                    Base10ToSIStr(pItem->TotalDataBytes(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 break;
                 case COL_IDX_BW:
                 if(GetData().IsWireStats())
                 {
-                    Base10ToSIStr(pItem->WireBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->WireBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 else
                 {
-                    Base10ToSIStr(pItem->DataBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->DataBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 break;
                 case COL_IDX_PEAK_BW:
                 if(GetData().IsWireStats())
                 {
-                    Base10ToSIStr(pItem->PeakWireBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->PeakWireBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 else
                 {
-                    Base10ToSIStr(pItem->PeakDataBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->PeakDataBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 break;

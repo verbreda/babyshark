@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef _TCP_PARSER_H
 #define _TCP_PARSER_H
 
@@ -52,7 +56,9 @@ typedef enum TCPHdrOptionKind_e
 
 typedef struct TCPHdrOption_s
 {
-    TCPHdrOptionKind_t kind;
+    // TCP option kinds are unvalidated bytes from the wire; keep the raw
+    // value (an enum would make out-of-range values undefined behavior).
+    uint8_t kind;
     uint8_t length;
     uint8_t data[TCP_HDR_OPTION_MAX_DATA_LEN_B];
 } TCPHdrOption_t;

@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_l3.h"
 #include "data.h"
@@ -194,6 +198,11 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
 
     struct StreamItem *pItem = GetData().Streams.GetItem(entryIdx);
 
+    if(pItem == NULL)
+    {
+        return str;
+    }
+
     if((col == COL_IDX_ID) && (line == 0))
     {
         if(pItem->IsLocked())
@@ -206,11 +215,7 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
         }
     }
 
-    if(pItem == NULL)
-    {
-        str = "";
-    }
-    else if(pItem->IsInUse())
+    if(pItem->IsInUse())
     {
         PktParser pkt = pItem->ParsedPkt();
 
@@ -261,7 +266,9 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 {
                     if(GetData().IsPortNamesEnabled())
                     {
-                        str = UDPPortToStr(pkt.tcpHdr.dstPort);
+                        char portName[16] = {0};
+                        TCPPortToStr(pkt.tcpHdr.dstPort, portName);
+                        str = std::string(portName);
                     }
                     else
                     {
@@ -279,36 +286,36 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 case COL_IDX_BYTES:
                 if(GetData().IsWireStats())
                 {
-                    Base10ToSIStr(pItem->TotalWireBytes(), tmpStr);
+                    Base10ToSIStr(pItem->TotalWireBytes(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 else
                 {
-                    Base10ToSIStr(pItem->TotalDataBytes(), tmpStr);
+                    Base10ToSIStr(pItem->TotalDataBytes(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 break;
                 case COL_IDX_BW:
                 if(GetData().IsWireStats())
                 {
-                    Base10ToSIStr(pItem->WireBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->WireBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 else
                 {
-                    Base10ToSIStr(pItem->DataBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->DataBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 break;
                 case COL_IDX_PEAK_BW:
                 if(GetData().IsWireStats())
                 {
-                    Base10ToSIStr(pItem->PeakWireBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->PeakWireBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 else
                 {
-                    Base10ToSIStr(pItem->PeakDataBandwidth(), tmpStr);
+                    Base10ToSIStr(pItem->PeakDataBandwidth(), tmpStr, sizeof(tmpStr));
                     str = std::string(tmpStr);
                 }
                 break;
@@ -347,7 +354,9 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 {
                     if(GetData().IsPortNamesEnabled())
                     {
-                        str = UDPPortToStr(pkt.tcpHdr.srcPort);
+                        char portName[16] = {0};
+                        TCPPortToStr(pkt.tcpHdr.srcPort, portName);
+                        str = std::string(portName);
                     }
                     else
                     {
@@ -389,28 +398,36 @@ ThemeColor PageL3::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t c
 
             bool old = (pItem->AgeMS() > ENTRY_EXPIRE_MS/2);
 
-            if(!pkt.ipHdr.isValid)
-            {
-                return THEME_COLOR_HEADER_FG;
-            }
-            else if(old)
+            if(old)
             {
                 return THEME_COLOR_OLD_FG;
             }
-            else if((col == COL_IDX_IP) && (line == 0) &&
-                GetData().IsIPv4Me(pkt.ipHdr.dstAddress))
+            else if(pkt.ipHdr.isValid)
+            {
+                if((col == COL_IDX_IP) && (line == 0) &&
+                    GetData().IsIPv4Me(pkt.ipHdr.dstAddress))
+                {
+                    return THEME_COLOR_HIGHLIGHTED_FG;
+                }
+                else if((col == COL_IDX_IP) && (line == 1) &&
+                    GetData().IsIPv4Me(pkt.ipHdr.srcAddress))
+                {
+                    return THEME_COLOR_HIGHLIGHTED_FG;
+                }
+            }
+            else if(!pkt.ipv6Hdr.isValid)
+            {
+                return THEME_COLOR_HEADER_FG;
+            }
+
+            if((col == COL_IDX_IP) &&
+                ((line == 0) ? GetData().IsMACMe(pkt.ethHdr.dstMac) :
+                               GetData().IsMACMe(pkt.ethHdr.srcMac)))
             {
                 return THEME_COLOR_HIGHLIGHTED_FG;
             }
-            else if((col == COL_IDX_IP) && (line == 1) &&
-                GetData().IsIPv4Me(pkt.ipHdr.srcAddress))
-            {
-                return THEME_COLOR_HIGHLIGHTED_FG;
-            }
-            else
-            {
-                return THEME_COLOR_NORMAL_FG;
-            }
+
+            return THEME_COLOR_NORMAL_FG;
         }
         else
         {
@@ -508,6 +525,7 @@ bool PageL3::OnKeyPress(int ch)
         {
             GetData().SetWireStats();
         }
+        break;
 
         case 'N':
         if(GetData().IsPortNamesEnabled())

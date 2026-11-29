@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "table.h"
 #include <array>
 
@@ -188,7 +192,8 @@ void TableDef::DrawEntry(WINDOW *pWin, uint32_t entryIdx, uint32_t row)
 int32_t TableDef::GetEntryByRow(uint32_t r)
 {
     uint32_t row = GetHeaderCount() + 1 + m_startRow;
-    uint32_t entriesPerView = m_viewRowCount/GetRowsPerEntry();
+    uint32_t rowsPerEntry = GetRowsPerEntry();
+    uint32_t entriesPerView = (rowsPerEntry > 0) ? m_viewRowCount/rowsPerEntry : 0;
 
     for(uint32_t entryIdx = m_scrollStartIdx; entryIdx < m_scrollStartIdx + entriesPerView; entryIdx ++)
     {
@@ -217,17 +222,34 @@ void TableDef::DrawData(WINDOW *pWin)
     wclrtobot(pWin);
 
     int32_t selectedIdx = GetSelectedIdx();
-
-    uint32_t entriesPerView = m_viewRowCount/GetRowsPerEntry();
-
-    if(selectedIdx < (int32_t)m_scrollStartIdx)
+    if(selectedIdx < 0)
     {
-        m_scrollStartIdx = selectedIdx;
+        selectedIdx = 0;
     }
-    else if(selectedIdx >= (int32_t)m_scrollStartIdx + (int32_t)entriesPerView)
+    uint32_t selected = (uint32_t)selectedIdx;
+
+    uint32_t rowsPerEntry = GetRowsPerEntry();
+    uint32_t entriesPerView = (rowsPerEntry > 0) ? m_viewRowCount/rowsPerEntry : 0;
+
+    uint32_t scrollStart = m_scrollStartIdx;
+    if(selected < scrollStart)
     {
-        m_scrollStartIdx = 1+selectedIdx-entriesPerView;
+        scrollStart = selected;
     }
+    else if(entriesPerView > 0 && selected >= scrollStart + entriesPerView)
+    {
+        scrollStart = (selected + 1 > entriesPerView) ?
+            selected + 1 - entriesPerView : 0;
+    }
+
+    uint32_t rowCount = GetRowCount();
+    uint32_t maxScrollStart = (rowCount > entriesPerView) ?
+        rowCount - entriesPerView : 0;
+    if(scrollStart > maxScrollStart)
+    {
+        scrollStart = maxScrollStart;
+    }
+    m_scrollStartIdx = scrollStart;
 
     if(COLS <  (int)GetTableWidth())
     {

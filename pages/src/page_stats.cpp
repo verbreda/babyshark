@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_stats.h"
 #include "data.h"
@@ -71,19 +75,19 @@ void PageStats::DrawData()
 
 
     mvwprintw(m_pWin, row, COL_0, "%s", "Data Bandwidth (bps)");
-    Base10ToSIStr(GetData().Stats.DataBandwidth(), tmpStr);
+    Base10ToSIStr(GetData().Stats.DataBandwidth(), tmpStr, sizeof(tmpStr));
     mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
 
     mvwprintw(m_pWin, row, COL_0, "%s", "Wire Bandwidth (bps)");
-    Base10ToSIStr(GetData().Stats.WireBandwidth(), tmpStr);
+    Base10ToSIStr(GetData().Stats.WireBandwidth(), tmpStr, sizeof(tmpStr));
     mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
 
 
     mvwprintw(m_pWin, row, COL_0, "%s", "Peak Data Bandwidth (bps)");
-    Base10ToSIStr(GetData().Stats.PeakDataBandwidth(), tmpStr);
+    Base10ToSIStr(GetData().Stats.PeakDataBandwidth(), tmpStr, sizeof(tmpStr));
     mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
 
     mvwprintw(m_pWin, row, COL_0, "%s", "Peak Wire Bandwidth (bps)");
-    Base10ToSIStr(GetData().Stats.PeakWireBandwidth(), tmpStr);
+    Base10ToSIStr(GetData().Stats.PeakWireBandwidth(), tmpStr, sizeof(tmpStr));
     mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
 }

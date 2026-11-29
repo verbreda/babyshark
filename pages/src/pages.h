@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PAGES_H
 #define PAGES_H
 
@@ -80,8 +84,27 @@ inline Mode_e& operator++(Mode_e& eDOW)
 }
 
 
+// RAII wrapper around the ncurses screen: restores the terminal even when
+// the GUI exits through stack unwinding.
+class NcursesSession
+{
+    bool m_active;
+public:
+    NcursesSession() : m_active(false) {}
+    ~NcursesSession() { End(); }
+
+    WINDOW *Begin();
+    void End();
+};
+
+// Safe to call repeatedly and from signal/terminate handlers; endwin() is
+// only ever called once.
+void RestoreTerminal();
+
+
 class Pages
 {
+    NcursesSession m_session;
     WINDOW *m_pWin;
     uint32_t m_pageRows;
     uint32_t m_pageCols;

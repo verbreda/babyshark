@@ -22,8 +22,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "igmp_parser.h"
 #include "ipv4_address.h"
+#include "parser.h"
+#include "checksum16.h"
 #include <sstream>
 
 struct IGMPGroupIPToStrEntry
@@ -52,11 +58,18 @@ Status_t IGMPParser::Parse(
     const uint8_t *const pIGMPPayload, uint32_t igmpPayloadLen)
 {
     Clear();
-    type = (IGMPType)(pIGMPPayload[0]);
-    
-    //uint16_t checksum = PACK_U16(pIGMPPayload[2], pIGMPPayload[3]);
 
-    if(igmpPayloadLen < IGMP_V1_V2_LEN)
+    if(!NEED(pIGMPPayload, igmpPayloadLen, 0, IGMP_V1_V2_LEN))
+    {
+        return STATUS_ERROR;
+    }
+
+    type = (IGMPType)(pIGMPPayload[0]);
+
+    //Checksum offload can leave a zero checksum; otherwise validate it.
+    uint16_t checksum = PACK_U16_ARR(pIGMPPayload, 2);
+    if((checksum != 0) &&
+        (checksum16(0, pIGMPPayload, igmpPayloadLen) != 0))
     {
         return STATUS_ERROR;
     }
@@ -68,7 +81,9 @@ Status_t IGMPParser::Parse(
         isValid = true;
         return STATUS_OK;
     }
-    else if((type == IGMP_TYPE_V2_REPORT) || (type == IGMP_TYPE_V2_V1_REPORT))
+    else if((type == IGMP_TYPE_V2_REPORT) ||
+        (type == IGMP_TYPE_V2_V1_REPORT) ||
+        (type == IGMP_TYPE_V2_LEAVE_GROUP))
     {
         //Same for query or report
         maxRespTimeMS = (uint32_t)pIGMPPayload[1] * 100;
@@ -121,11 +136,10 @@ Status_t IGMPParser::Parse(
             for(uint32_t i = 0; i < numSources; i++)
             {
                 IPv4Address srcAddr;
-                srcAddr.FromByteArray(&pIGMPPayload[12]);
+                srcAddr.FromByteArray(&pIGMPPayload[offset]);
                 offset += 4;
 
                 querySources.push_back(srcAddr);
-                //sources[v3Query.numSources++] = srcAddr;
             }
         }
 
@@ -147,13 +161,18 @@ Status_t IGMPParser::Parse(
             IGMPV3GroupRecord rec;
             rec.recordType = (IGMPV3RecordType) pIGMPPayload[offset++];
             uint8_t auxDataLen = pIGMPPayload[offset++];
+            if(((uint64_t)offset + auxDataLen) > igmpPayloadLen)
+            {
+                return STATUS_ERROR;
+            }
             uint16_t numSources = PACK_U16(pIGMPPayload[offset], pIGMPPayload[offset+1]);
             offset += 2;
 
             rec.mcastAddr.FromByteArray(&pIGMPPayload[offset]);
             offset += 4;
 
-            if(offset + numSources* 4 > igmpPayloadLen)
+            if(((uint64_t)offset + (uint64_t)numSources * 4) >
+                igmpPayloadLen)
             {
                 return STATUS_ERROR;
             }
@@ -168,6 +187,10 @@ Status_t IGMPParser::Parse(
                 offset += 4;
             }
 
+            if(((uint64_t)offset + auxDataLen) > igmpPayloadLen)
+            {
+                return STATUS_ERROR;
+            }
             offset += auxDataLen;
 
             v3Report.groupRecords.push_back(rec);
@@ -256,7 +279,7 @@ std::string IGMPTypeToStr(IGMPType type)
     str = "V1 query";
     break;
     case IGMP_TYPE_V1_REPORT:
-    str = "V1 query";
+    str = "V1 report";
     break;
     case IGMP_TYPE_V2_V3_QUERY:
     str = "V2 or V3 query";

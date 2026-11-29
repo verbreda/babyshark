@@ -22,7 +22,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "arp_parser.h"
+#include "parser.h"
+#include "eth_parser.h"
+#include "ipv4_parser.h"
 #include <sstream>
 
 #define ARP_PAYLOAD_LEN_B 28
@@ -42,7 +49,7 @@ Status_t ARPParser::Parse(
     const uint8_t *const pARPPayload, uint32_t arpPayloadLen)
 {
     Clear();
-    if(arpPayloadLen < 28)
+    if(!NEED(pARPPayload, arpPayloadLen, 0, ARP_PAYLOAD_LEN_B))
     {
         return STATUS_ERROR;
     }
@@ -52,7 +59,16 @@ Status_t ARPParser::Parse(
         ptype = PACK_U16_ARR(pARPPayload, ARP_OFF_PTYPE);
         hlen = pARPPayload[ARP_OFF_HLEN];
         plen = pARPPayload[ARP_OFF_PLEN];
-        oper = PACK_U16_ARR(pARPPayload, 6);
+        oper = PACK_U16_ARR(pARPPayload, ARP_OFF_OPER);
+
+        if((htype != ARP_HTYPE_ETHERNET) ||
+            (ptype != ARP_PTYPE_IPV4) ||
+            (hlen != ETH_ADDR_LEN_B) ||
+            (plen != IPV4_ADDRESS_LEN_B) ||
+            ((oper != ARP_OPER_REQUEST) && (oper != ARP_OPER_REPLY)))
+        {
+            return STATUS_ERROR;
+        }
 
         sha.FromByteArray(&pARPPayload[ARP_OFF_SHA]);
         spa.FromByteArray(&pARPPayload[ARP_OFF_SPA]);

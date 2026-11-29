@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "data.h"
 #include <unistd.h>
@@ -103,12 +107,44 @@ Status_t InputStr(const char * promptStr, char * str, uint32_t maxLen)
 {
     int n = 0;
 
+    if((str == NULL) || (maxLen == 0))
+    {
+        return STATUS_ERROR;
+    }
+    str[0] = '\0';
+
     uint32_t height = 5;
     uint32_t width = MAX(maxLen, strlen(promptStr)) + 4;
 
+    if((LINES > 0) && ((uint32_t)LINES < height))
+    {
+        height = (uint32_t)LINES;
+    }
+    if((COLS > 0) && ((uint32_t)COLS < width))
+    {
+        width = (uint32_t)COLS;
+    }
+    if((height < 5) || (width < 5))
+    {
+        return STATUS_ERROR;
+    }
 
-    WINDOW *pTmpWin = newwin(height, width,
-        LINES/2 - height/2, COLS/2 - width/2);
+    int startY = (LINES/2 - height/2);
+    int startX = (COLS/2 - width/2);
+    if(startY < 0)
+    {
+        startY = 0;
+    }
+    if(startX < 0)
+    {
+        startX = 0;
+    }
+
+    WINDOW *pTmpWin = newwin(height, width, startY, startX);
+    if(pTmpWin == NULL)
+    {
+        return STATUS_ERROR;
+    }
     setbackground(pTmpWin, COLOR_BLACK, COLOR_WHITE);
     box(pTmpWin, 0 , 0);
     mvwprintw(pTmpWin, 1, 2, "%s", promptStr);
@@ -119,13 +155,16 @@ Status_t InputStr(const char * promptStr, char * str, uint32_t maxLen)
 
 	wrefresh(pTmpWin);
 
+    Status_t retval = STATUS_ERROR;
+
     for(;;)
     {
         int ch = wgetch(pTmpWin);
 
         if((ch == '\n') || (ch == KEY_ENTER))
         {
-            return STATUS_OK;
+            retval = STATUS_OK;
+            break;
         }
         else if((ch == 0x8)||(ch == KEY_BACKSPACE)|| (ch ==0x7f))
         {
@@ -142,7 +181,7 @@ Status_t InputStr(const char * promptStr, char * str, uint32_t maxLen)
         }
         else if(ch == 0x1b) //escape
         {
-            return STATUS_ERROR;
+            break;
         }
         else if(IsValidChar(ch))
         {
@@ -157,7 +196,7 @@ Status_t InputStr(const char * promptStr, char * str, uint32_t maxLen)
 
     delwin(pTmpWin);
 
-    return STATUS_ERROR;
+    return retval;
 }
 
 Status_t InputIPv4Address(const char * promptStr, IPv4Address & ip)
@@ -176,11 +215,12 @@ Status_t InputIPv4Address(const char * promptStr, IPv4Address & ip)
 
 Status_t InputS32(const char * promptStr, int32_t *pNum, int32_t min, int32_t max)
 {
-    char str[10]={0};
-    if(STATUS_OK == InputStr(promptStr, str, 10))
+    char str[16]={0};
+    if(STATUS_OK == InputStr(promptStr, str, sizeof(str)))
     {
-        long val = strtol(str, NULL, 0);
-        if((val >= min) && (val <= max))
+        char *pEnd = NULL;
+        long val = strtol(str, &pEnd, 10);
+        if((pEnd != str) && (*pEnd == '\0') && (val >= min) && (val <= max))
         {
             *pNum = (int32_t) val;
             return STATUS_OK;

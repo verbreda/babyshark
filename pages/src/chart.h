@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef CHART_H
 #define CHART_H
 
@@ -53,9 +57,9 @@ struct Chart
     uint32_t xLabelRow;
     uint32_t xAxisRow;
     uint32_t xIntervalCnt;
-    uint32_t xMinVal;
-    uint32_t xMaxVal;
-    uint32_t xIntervalVal;
+    int64_t xMinVal;
+    int64_t xMaxVal;
+    int64_t xIntervalVal;
     
     std::string yTitle;
     uint32_t yTitleCol;

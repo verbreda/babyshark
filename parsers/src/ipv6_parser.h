@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef IPV6_PARSER_H
 #define IPV6_PARSER_H
 
@@ -32,7 +36,8 @@ SOFTWARE.
 #include <string>
 
 
-#define IPV6_MAX_PKT_LEN_B (ETH_MAX_PKT_LEN_B-ETH_MAX_HDR_LEN_B)
+//2048 B Ethernet frame minus up to 24 B of Ethernet header, including tags.
+#define IPV6_MAX_PKT_LEN_B 2024u
 #define IPV6_HDR_LEN_B 40
 #define IPV6_DEF_MTU_B 1280
 

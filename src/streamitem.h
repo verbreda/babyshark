@@ -22,11 +22,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef STREAM_ITEM_H
 #define STREAM_ITEM_H
 
 #include "common.h"
 #include "pkt_parser.h"
+#include <atomic>
 #include <mutex>
 #include "pktstats.h"
 
@@ -42,15 +47,14 @@ enum StreamSort
 class StreamItem : public PktStats
 {
     PktParser m_parsedPkt;
-    bool m_isInUse;
-    bool m_isLocked;
-    std::mutex m_mutex;    
+    std::atomic<bool> m_isInUse;
+    std::atomic<bool> m_isLocked;
+    mutable std::mutex m_mutex;
     
     public:
 
-    StreamItem()
+    StreamItem() : m_isInUse(false), m_isLocked(false)
     {
-        m_isLocked = false;
         Clear();
     }
     ~StreamItem()
@@ -58,51 +62,48 @@ class StreamItem : public PktStats
 
     }
 
-    void Clear()
-    {
-        if(!m_isLocked)
-        {
-            m_parsedPkt.Clear();
-            m_isInUse = false;
-        }
-    }
+    void Clear();
 
     bool IsInUse()
     {
-        return m_isInUse;
+        return m_isInUse.load();
     }
     bool IsLocked()
     {
-        return m_isLocked;
+        return m_isLocked.load();
     }
     void SetInUse(bool inUse)
     {
-        if(!m_isLocked)
+        if(!m_isLocked.load())
         {
             m_isInUse = inUse;
         }
     }
     void SetLocked(bool locked)
     {
-        if(m_isInUse)
+        // Always allow unlocking, even if the entry is no longer in use.
+        if(locked && !m_isInUse.load())
         {
-            m_isLocked = locked;
+            return;
         }
+        m_isLocked = locked;
     }
 
     void SetParsedPkt(const PktParser & parsedPkt);
 
     PktParser ParsedPkt()
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_parsedPkt;
     }
 
+    bool IsEqualTo(const PktParser& other);
+
     int Compare(StreamSort sortType, StreamItem &other);
 
-    StreamItem(const StreamItem& other): m_parsedPkt(other.m_parsedPkt), m_isInUse(other.m_isInUse), m_isLocked(other.m_isLocked)
-    {
-        
-    }
+    // Explicitly copy the inherited PktStats state. PktStats owns a mutex,
+    // so the compiler-generated copy would default-construct it instead.
+    StreamItem(const StreamItem& other);
 };
 
 

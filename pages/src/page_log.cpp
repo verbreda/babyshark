@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_log.h"
 #include "data.h"
@@ -41,7 +45,7 @@ PageLog::PageLog(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
     PageBase(pWin, rows, cols, data, "Log"),
     TableDef(data.Config, HEADER_ROW_START, (rows-5)/2, cols)
 {
-    m_selectedIdx = GetData().Log.Count();
+    m_selectedIdx = 0;
     m_hexViewRowStartOffset = 0;
     m_pktDataRows = 0;
     Resize(rows, cols);

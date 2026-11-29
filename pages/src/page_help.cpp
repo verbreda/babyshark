@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_help.h"
 
@@ -31,7 +35,6 @@ SOFTWARE.
 #define COL_2_WIDTH 40
 
 #define DATA_ROW_START 3
-#define DATA_ROWS  (m_pageRows - DATA_ROW_START-3+1)
 
 extern unsigned int help_len;
 extern unsigned char help[];
@@ -53,6 +56,18 @@ PageHelp::PageHelp(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
 }
 
 
+uint32_t PageHelp::GetDataRows(void)
+{
+    return (m_pageRows > DATA_ROW_START+2) ?
+        m_pageRows - DATA_ROW_START - 2 : 1;
+}
+
+uint32_t PageHelp::GetFooterRow(void)
+{
+    return (m_pageRows > 1) ? m_pageRows - 2 : 0;
+}
+
+
 void PageHelp::DrawHeaders()
 {
     SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
@@ -65,6 +80,8 @@ void PageHelp::DrawHeaders()
 void PageHelp::DrawData()
 {
     uint32_t row = DATA_ROW_START;
+    uint32_t dataRows = GetDataRows();
+    uint32_t footerRow = GetFooterRow();
 
     SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
 
@@ -75,13 +92,20 @@ void PageHelp::DrawData()
     {
         if(docRow >= m_scrollHelpStartRow)
         {
-            waddch(m_pWin, help[i]);
+            if(row < footerRow)
+            {
+                waddch(m_pWin, help[i]);
+            }
+            if(help[i] == '\n')
+            {
+                row++;
+            }
         }
 
         if(help[i] == '\n')
         {
             docRow++;
-            if(docRow > m_scrollHelpStartRow+DATA_ROWS)
+            if(docRow > m_scrollHelpStartRow + dataRows)
             {
                 break;
             }
@@ -90,26 +114,28 @@ void PageHelp::DrawData()
     }
 
     SetThemeColor(THEME_COLOR_SELECTED_FG, THEME_COLOR_SELECTED_BG);
-    mvwprintw(m_pWin, GetStatusRow()-1, 0, "Lines %u through %u of %u (Up/Dn/PgUp/PgDn/Home/End to scroll)", 
+    mvwprintw(m_pWin, footerRow, 0, "Lines %u through %u of %u (Up/Dn/PgUp/PgDn/Home/End to scroll)", 
         m_scrollHelpStartRow + 1, 
-        m_scrollHelpStartRow + DATA_ROWS, 
+        m_scrollHelpStartRow + dataRows, 
         m_helpDocRows);
 }
 
 
 bool PageHelp::OnKeyPress(int ch) 
 {
+    uint32_t dataRows = GetDataRows();
+
     switch(ch)
     {
         case KEY_PPAGE:
-        m_scrollHelpStartRow = (m_scrollHelpStartRow > DATA_ROWS) ? 
-            m_scrollHelpStartRow - DATA_ROWS : 0;
+        m_scrollHelpStartRow = (m_scrollHelpStartRow > dataRows) ? 
+            m_scrollHelpStartRow - dataRows : 0;
         return true;
         break;
 
         case KEY_NPAGE:
-        m_scrollHelpStartRow = (m_scrollHelpStartRow + DATA_ROWS + DATA_ROWS  <= m_helpDocRows) ?
-            m_scrollHelpStartRow + DATA_ROWS: ((m_helpDocRows > DATA_ROWS) ? m_helpDocRows - DATA_ROWS: 0);
+        m_scrollHelpStartRow = (m_scrollHelpStartRow + dataRows + dataRows  <= m_helpDocRows) ?
+            m_scrollHelpStartRow + dataRows: ((m_helpDocRows > dataRows) ? m_helpDocRows - dataRows: 0);
         return true;
         break;
 
@@ -119,7 +145,7 @@ bool PageHelp::OnKeyPress(int ch)
         break;
 
         case KEY_DOWN:
-        if(m_scrollHelpStartRow + DATA_ROWS < m_helpDocRows) m_scrollHelpStartRow++;
+        if(m_scrollHelpStartRow + dataRows < m_helpDocRows) m_scrollHelpStartRow++;
         return true;
         break;
 
@@ -129,7 +155,7 @@ bool PageHelp::OnKeyPress(int ch)
         break;
 
         case KEY_END:
-        m_scrollHelpStartRow = (m_helpDocRows > DATA_ROWS) ? m_helpDocRows - DATA_ROWS: 0;
+        m_scrollHelpStartRow = (m_helpDocRows > dataRows) ? m_helpDocRows - dataRows: 0;
         return true;
         break;
     };

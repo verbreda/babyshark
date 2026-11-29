@@ -3,28 +3,33 @@ The MIT License (MIT)
 
 Copyright (c) 2023 David Verbree
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of 
-this software and associated documentation files (the "Software"), to deal in 
-the Software without restriction, including without limitation the rights to 
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
 use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so, 
+the Software, and to permit persons to whom the Software is furnished to do so,
 subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all 
+The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, 
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE 
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
 
 #include "common.h"
 #include "loglist.h"
 #include <list>
+#include <mutex>
 #include "streamitem.h"
 #include <cstring>
 
@@ -42,38 +47,41 @@ LogList::~LogList()
 
 void LogList::Clear()
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
     m_count = 0;
     m_nextIdx = 0;
     m_nextPktNo = 0;
 }
 
-void LogList::AddEntry(const PktParser pktParser, struct timeval ts)
+void LogList::AddEntry(const PktParser& pktParser, struct timeval ts)
 {
-    LockList();
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
     m_list[m_nextIdx].pkt = pktParser;
     m_list[m_nextIdx].pktNo = m_nextPktNo;
     m_list[m_nextIdx].ts = ts;
     m_nextIdx = (m_nextIdx + 1) % LOG_MAX_COUNT;
-    
+
     m_nextPktNo++;
     if(m_count < LOG_MAX_COUNT)
     {
         m_count ++;
     }
-
-    UnlockList();
 }
 
 
 struct LogEntry * LogList::GetItemFromHead(uint32_t idx)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
     if(idx >= m_count)
     {
         return NULL;
     }
 
     uint32_t retIdx = 0;
-    
+
     //If we have not yet filled our buffer and wrapped around
     if(m_count < LOG_MAX_COUNT)
     {
@@ -86,12 +94,14 @@ struct LogEntry * LogList::GetItemFromHead(uint32_t idx)
         //so the oldest entry is at the next idx
         retIdx = (m_nextIdx + idx) % LOG_MAX_COUNT;
     }
-    
+
     return &m_list[retIdx];
 }
 
 struct LogEntry * LogList::GetItemFromTail(uint32_t idx)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
     if(idx >= m_count)
     {
         return NULL;

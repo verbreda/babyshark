@@ -22,7 +22,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "ipv4_parser.h"
+#include "parser.h"
 #include <string.h>
 #include "checksum16.h"
 #include <cstdio>
@@ -34,12 +39,17 @@ Status_t IPV4Parser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLe
     const uint8_t **pPayload, uint32_t *pPayloadLen)
 {
     Clear();
-    if((pIPPayload != NULL)&&(ipPayloadLen>=IPV4_MIN_HDR_LEN_B))
+    if(NEED(pIPPayload, ipPayloadLen, 0, IPV4_MIN_HDR_LEN_B))
     {
         version = pIPPayload[0]>>4;
         if(version == 4)
         {
             IHL = pIPPayload[0] & 0x0F;
+            if((IHL < 5) || ((uint32_t)IHL*4 > ipPayloadLen))
+            {
+                return STATUS_ERROR;
+            }
+
             DSCP = pIPPayload[1] >> 2;
             ECN = pIPPayload[1] & 0x03;
             totalLength = PACK_U16(pIPPayload[2], pIPPayload[3]);
@@ -56,14 +66,28 @@ Status_t IPV4Parser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLe
 
             srcAddress.FromByteArray(&pIPPayload[12]);
             dstAddress.FromByteArray(&pIPPayload[16]);
-            
+
+            uint32_t hdrLenBytes = (uint32_t)IHL * 4;
+            uint32_t capturedPayloadLen = ipPayloadLen - hdrLenBytes;
+            uint32_t payloadLen = capturedPayloadLen;
+
+            if(totalLength != 0)
+            {
+                if(totalLength < hdrLenBytes)
+                {
+                    return STATUS_ERROR;
+                }
+                payloadLen = MIN((uint32_t)totalLength - hdrLenBytes,
+                    capturedPayloadLen);
+            }
+
             if(pPayload != NULL)
             {
-                *pPayload = &pIPPayload[IHL*4];
+                *pPayload = &pIPPayload[hdrLenBytes];
             }
             if(pPayloadLen != NULL)
             {
-                *pPayloadLen = ipPayloadLen - IHL*4;
+                *pPayloadLen = payloadLen;
             }
             isValid = true;
             return STATUS_OK;
@@ -78,7 +102,21 @@ uint32_t IPV4Parser::Build(uint8_t * const pPacket, uint32_t packetMaxLen,
 {
     uint32_t pktLen = 0;
 
-    totalLength = 20 + payloadLenBytes;
+    if((pPacket == NULL) ||
+        ((payloadLenBytes > 0) && (pPayload == NULL)) ||
+        (IHL != 5))
+    {
+        return 0;
+    }
+
+    //No options are built, so the header is always 20 bytes.
+    uint64_t newTotalLength = (uint64_t)IPV4_MIN_HDR_LEN_B + payloadLenBytes;
+    if((newTotalLength > UINT16_MAX) || (newTotalLength > packetMaxLen))
+    {
+        return 0;
+    }
+
+    totalLength = (uint16_t)newTotalLength;
 
     pPacket[pktLen++] = (version << 4) | (IHL & 0x0F);
     pPacket[pktLen++] = (DSCP << 2) | (ECN & 0x03);
@@ -101,7 +139,10 @@ uint32_t IPV4Parser::Build(uint8_t * const pPacket, uint32_t packetMaxLen,
     pktLen += 4;
 
     //No options currently supported
-    memcpy(&pPacket[pktLen], pPayload, payloadLenBytes);
+    if(payloadLenBytes > 0)
+    {
+        memmove(&pPacket[pktLen], pPayload, payloadLenBytes);
+    }
     pktLen += payloadLenBytes;
 
     uint16_t ipChecksum = checksum16(0, pPacket, IPV4_MIN_HDR_LEN_B);

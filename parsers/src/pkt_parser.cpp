@@ -22,32 +22,49 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "pkt_parser.h"
 #include <cstdio>
+#include <cstdint>
+#include <vector>
 
 Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
 {
+    //Clear() resets every sub-parser before a new packet is decoded.
     Clear();
+
+    if((pPkt == NULL) || (pktLen == 0))
+    {
+        return STATUS_ERROR;
+    }
     
     this->pktLenB = pktLen;
 
-    int copyLen = MIN(pktLen, ETH_MAX_PKT_LEN_B);
+    uint32_t copyLen = MIN(pktLen, (uint32_t)ETH_MAX_PKT_LEN_B);
 
     memcpy(this->lastPacket, pPkt, copyLen);
 
-    if(ethHdr.Parse(pPkt, pktLen, &this->pPayload, &this->payloadLen) == STATUS_OK)
+    //Parse from the owned copy so that pPayload never points at caller memory.
+    if(ethHdr.Parse(this->lastPacket, copyLen,
+        &this->pPayload, &this->payloadLen) == STATUS_OK)
     {
         if(this->ethHdr.ethType == ETH_TYPE_IPV4)
         {
-            if(STATUS_OK == ipHdr.Parse(this->pPayload, this->payloadLen, &this->pPayload, &this->payloadLen))
+            if(STATUS_OK == ipHdr.Parse(this->pPayload, this->payloadLen,
+                &this->pPayload, &this->payloadLen))
             {
                 if(this->ipHdr.protocol == IP_PROTOCOL_UDP)
                 {
-                    if(STATUS_OK == udpHdr.Parse(this->pPayload, this->payloadLen, &this->pPayload, &this->payloadLen))
+                    if(STATUS_OK == udpHdr.Parse(this->pPayload,
+                        this->payloadLen, &this->pPayload, &this->payloadLen))
                     {
                         if((udpHdr.dstPort == 319)||(udpHdr.dstPort == 320))
                         {
-                            return ptpHdr.Parse(this->pPayload, this->payloadLen);
+                            return ptpHdr.Parse(this->pPayload,
+                                this->payloadLen);
                         }
                         else
                         {
@@ -83,12 +100,21 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
             if(STATUS_OK == ipv6Hdr.Parse(this->pPayload, this->payloadLen, 
                 &this->pPayload, &this->payloadLen))
             {            
-                if(this->ipHdr.protocol == IP_PROTOCOL_UDP) 
+                if(this->ipv6Hdr.protocol == IP_PROTOCOL_UDP) 
                 {
-                    return udpHdr.Parse(this->pPayload, this->payloadLen, 
-                        &this->pPayload, &this->payloadLen);
+                    if(STATUS_OK == udpHdr.Parse(this->pPayload,
+                        this->payloadLen, &this->pPayload, &this->payloadLen))
+                    {
+                        if((udpHdr.dstPort == 319)||(udpHdr.dstPort == 320))
+                        {
+                            return ptpHdr.Parse(this->pPayload,
+                                this->payloadLen);
+                        }
+                        return STATUS_OK;
+                    }
+                    return STATUS_ERROR;
                 }
-                else if(this->ipHdr.protocol == IP_PROTOCOL_TCP)
+                else if(this->ipv6Hdr.protocol == IP_PROTOCOL_TCP)
                 {
                     return tcpHdr.Parse(this->pPayload, this->payloadLen, 
                         &this->pPayload, &this->payloadLen);
@@ -119,27 +145,132 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
     }
 }
 
-uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t * pPayload)
+void PktParser::CopyFrom(const PktParser &other)
 {
+    portId = other.portId;
+    pktLenB = other.pktLenB;
+    ethHdr = other.ethHdr;
+    ipHdr = other.ipHdr;
+    ipv6Hdr = other.ipv6Hdr;
+    udpHdr = other.udpHdr;
+    tcpHdr = other.tcpHdr;
+    arpHdr = other.arpHdr;
+    igmpHdr = other.igmpHdr;
+    ptpHdr = other.ptpHdr;
+    payloadLen = other.payloadLen;
+
+    memcpy(lastPacket, other.lastPacket, ETH_MAX_PKT_LEN_B);
+
+    //The copied sub-parsers still refer to the source's payload pointer.
+    //Rebase it when it pointed into the source's owned packet buffer.
+    uintptr_t srcStart = reinterpret_cast<uintptr_t>(other.lastPacket);
+    uintptr_t srcPtr = reinterpret_cast<uintptr_t>(other.pPayload);
+    if((other.pPayload != NULL) &&
+        (srcPtr >= srcStart) &&
+        (srcPtr < (srcStart + sizeof(other.lastPacket))))
+    {
+        pPayload = lastPacket + (srcPtr - srcStart);
+    }
+    else
+    {
+        pPayload = NULL;
+    }
+}
+
+uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
+    uint32_t packetMaxLen)
+{
+    if(pPktBuffer == NULL)
+    {
+        return 0;
+    }
+
+    uint32_t ethHdrLenBytes = 14;
+    if(ethHdr.isSTagged)
+    {
+        ethHdrLenBytes += 4;
+    }
+    if(ethHdr.isCTagged)
+    {
+        ethHdrLenBytes += 4;
+    }
+    if(ethHdr.isRTagged)
+    {
+        ethHdrLenBytes += 6;
+    }
+
+    bool otherProtocolValid = ipv6Hdr.isValid || tcpHdr.isValid ||
+        arpHdr.isValid || igmpHdr.isValid || ptpHdr.isValid;
+
     if((udpHdr.isValid) && (ipHdr.isValid) && ethHdr.isValid)
     {
-        uint8_t ethPayload[ETH_MAX_PKT_LEN_B];
-        uint8_t ipPayload[ETH_MAX_PKT_LEN_B];
-        
-        uint32_t ipPayloadLen = udpHdr.Build(pPayload, payloadLen, ipPayload);
-        uint32_t ethPayloadLen = ipHdr.Build(ethPayload, ETH_MAX_PKT_LEN_B, ipPayload, ipPayloadLen);
-        uint32_t ethPktLen = ethHdr.Build(pPktBuffer, ETH_MAX_PKT_LEN_B, ethPayload, ethPayloadLen);
+        //Only untagged IPv4 headers can be built by IPV4Parser::Build.
+        if(otherProtocolValid || (ipHdr.IHL != 5) ||
+            ((payloadLen > 0) && (pPayload == NULL)))
+        {
+            return 0;
+        }
+
+        uint64_t udpLen64 = (uint64_t)payloadLen + 8;
+        uint64_t ipLen64 = udpLen64 + IPV4_MIN_HDR_LEN_B;
+        uint64_t pktLen64 = ipLen64 + ethHdrLenBytes;
+        if((udpLen64 > UINT16_MAX) || (ipLen64 > UINT16_MAX) ||
+            (pktLen64 > packetMaxLen))
+        {
+            return 0;
+        }
+
+        //One heap buffer is enough; the parsers use memmove so each header
+        //can be built in place in front of the already-built inner payload.
+        std::vector<uint8_t> scratch((size_t)pktLen64);
+        uint32_t udpLen = udpHdr.Build(pPayload, payloadLen,
+            &scratch[ethHdrLenBytes + IPV4_MIN_HDR_LEN_B],
+            (uint32_t)udpLen64);
+        if(udpLen == 0)
+        {
+            return 0;
+        }
+        uint32_t ipLen = ipHdr.Build(&scratch[ethHdrLenBytes],
+            (uint32_t)(pktLen64 - ethHdrLenBytes),
+            &scratch[ethHdrLenBytes + IPV4_MIN_HDR_LEN_B], udpLen);
+        if(ipLen == 0)
+        {
+            return 0;
+        }
+        uint32_t ethPktLen = ethHdr.Build(&scratch[0],
+            (uint32_t)pktLen64, &scratch[ethHdrLenBytes], ipLen);
+        if(ethPktLen == 0)
+        {
+            return 0;
+        }
+
+        memcpy(pPktBuffer, &scratch[0], ethPktLen);
+        this->pktLenB = ethPktLen;
+        this->payloadLen = payloadLen;
         return ethPktLen;
     }
-    else if(ethHdr.isValid)
+    else if(ethHdr.isValid && !ipHdr.isValid && !otherProtocolValid)
     {
-        uint32_t ethPktLen = ethHdr.Build(pPktBuffer, ETH_MAX_PKT_LEN_B, pPayload, payloadLen);
+        uint64_t pktLen64 = (uint64_t)ethHdrLenBytes + payloadLen;
+        if((pktLen64 > UINT16_MAX) || (pktLen64 > packetMaxLen) ||
+            ((payloadLen > 0) && (pPayload == NULL)))
+        {
+            return 0;
+        }
+
+        uint32_t ethPktLen = ethHdr.Build(pPktBuffer, packetMaxLen,
+            pPayload, payloadLen);
+        if(ethPktLen == 0)
+        {
+            return 0;
+        }
         this->pktLenB = ethPktLen;
         this->payloadLen = payloadLen;
         return ethPktLen;
     }
     else
     {
+        //Combinations without a corresponding Build implementation.
         return 0;
     }
 }

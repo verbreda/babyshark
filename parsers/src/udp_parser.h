@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef UDP_PARSER_H
 #define UDP_PARSER_H
 
@@ -74,8 +78,9 @@ struct UDPParser
     Status_t Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLen,
     const uint8_t **pUDPPayload, uint32_t *pUDPPayloadLen);
 
-    uint32_t Build(const uint8_t *const pUDPPayload, 
-        uint32_t udpPayloadLen, uint8_t * pIPPayload);
+    uint32_t Build(const uint8_t *const pUDPPayload,
+        uint32_t udpPayloadLen, uint8_t *pIPPayload,
+        uint32_t packetMaxLen = UINT16_MAX);
 
     std::string ToString(void);
 };

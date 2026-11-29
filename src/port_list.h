@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PORT_LIST_H
 #define PORT_LIST_H
 
@@ -69,7 +73,7 @@ class PortList : public std::vector<PortPCAP*>
 
     void End()
     {
-        m_selectedIdx = size()-1;
+        m_selectedIdx = empty() ? 0 : size()-1;
     }
 
     void LineUp() 
@@ -80,7 +84,12 @@ class PortList : public std::vector<PortPCAP*>
             0;
     }
     void LineDown() 
-    { 
+    {
+        if(empty())
+        {
+            m_selectedIdx = 0;
+            return;
+        }
         m_selectedIdx = 
             (m_selectedIdx + 1 < size()) ?
             m_selectedIdx + 1 :

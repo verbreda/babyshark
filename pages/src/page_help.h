@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PAGE_HELP_H
 #define PAGE_HELP_H
 
@@ -34,6 +38,9 @@ class PageHelp : public PageBase
 {
     uint32_t m_scrollHelpStartRow;
     uint32_t m_helpDocRows;
+
+    uint32_t GetDataRows(void);
+    uint32_t GetFooterRow(void);
 public:
     explicit PageHelp(WINDOW *pWin, uint32_t rows, uint32_t cols, Data & data);
     void DrawHeaders() override;

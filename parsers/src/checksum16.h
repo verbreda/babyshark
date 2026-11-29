@@ -22,12 +22,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef CHECKSUM_16_H
 #define CHECKSUM_16_H
 
 #include "common.h"
 
 
-uint16_t checksum16(uint16_t oldchecksum, uint8_t *pBuffer, uint32_t len);
+uint16_t checksum16(uint16_t oldchecksum, const uint8_t *pBuffer, uint32_t len);
 
 #endif

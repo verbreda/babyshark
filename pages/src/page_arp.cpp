@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_arp.h"
 #include "data.h"
@@ -257,7 +261,9 @@ bool PageARP::OnKeyPress(int ch)
         break;
 
         case 'C':
+        GetData().ARP.Lock();
         GetData().ARP.clear();
+        GetData().ARP.Unlock();
         return true;
         break;
 

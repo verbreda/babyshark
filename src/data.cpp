@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "data.h"
 
 #include "common.h"
@@ -34,6 +38,9 @@ SOFTWARE.
 #include "config.h"
 #include <iostream>
 #include <fstream>
+#include <cstdlib>
+#include <pwd.h>
+#include <unistd.h>
 
 
 static void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts);
@@ -48,7 +55,11 @@ static void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uin
 // }
 
 
-Data::Data()
+Data::Data() : Data(std::string())
+{
+}
+
+Data::Data(const std::string& configFilePath)
 {
     m_isRunning = true;
     m_isPaused = false;
@@ -58,8 +69,36 @@ Data::Data()
 
     LoadInterfaces();
 
-    std::string homedir = getenv("HOME");
-    m_configFilePath = homedir + "/babyshark.xml";
+    if(!configFilePath.empty())
+    {
+        m_configFilePath = configFilePath;
+    }
+    else
+    {
+        const char *homeDir = getenv("HOME");
+        std::string baseDir;
+
+        if((homeDir != NULL) && (homeDir[0] != '\0'))
+        {
+            baseDir = homeDir;
+        }
+        else
+        {
+            struct passwd *pUserInfo = getpwuid(getuid());
+            if((pUserInfo != NULL) && (pUserInfo->pw_dir != NULL) &&
+                (pUserInfo->pw_dir[0] != '\0'))
+            {
+                baseDir = pUserInfo->pw_dir;
+            }
+            else
+            {
+                baseDir = ".";
+            }
+        }
+
+        m_configFilePath = baseDir + "/babyshark.xml";
+    }
+
     LoadConfig();
 }
 
@@ -113,7 +152,15 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
 {
     Data *pData = (Data*)pRef;
 
-    if((packetLen > 0 ) && (!pData->IsPaused()))
+    // The caller only copies up to ETH_MAX_PKT_LEN_B bytes into its buffer.
+    // Never let the parser read beyond that, even if a caller reports a
+    // larger packet length.
+    if(packetLen > ETH_MAX_PKT_LEN_B)
+    {
+        packetLen = ETH_MAX_PKT_LEN_B;
+    }
+
+    if((pPacket != NULL) && (packetLen > 0 ) && (!pData->IsPaused()))
     {
         PktParser parser;
         parser.portId = pPort->id;

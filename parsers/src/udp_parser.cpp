@@ -22,7 +22,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "udp_parser.h"
+#include "parser.h"
 #include <cstdio>
 #include <cstring>
 #include <sstream>
@@ -31,19 +36,26 @@ Status_t UDPParser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLen
     const uint8_t **pUDPPayload, uint32_t *pUDPPayloadLen)
 {
     Clear();
-    if(ipPayloadLen >= 8)
+    if(NEED(pIPPayload, ipPayloadLen, 0, 8))
     {
         srcPort = PACK_U16_ARR(pIPPayload, 0);
         dstPort = PACK_U16_ARR(pIPPayload, 2);
         length = PACK_U16_ARR(pIPPayload, 4);
         checksum = PACK_U16_ARR(pIPPayload, 6);
+
+        if((length < 8) || (length > ipPayloadLen))
+        {
+            return STATUS_ERROR;
+        }
+
         if(pUDPPayload != NULL)
         {
             *pUDPPayload = &pIPPayload[8];
         }
         if(pUDPPayloadLen != NULL)
         {
-            *pUDPPayloadLen = ipPayloadLen - 8;
+            //Do not report more payload than was actually captured.
+            *pUDPPayloadLen = MIN((uint32_t)length - 8, ipPayloadLen - 8);
         }
         isValid = true;
         return STATUS_OK;
@@ -54,9 +66,19 @@ Status_t UDPParser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLen
     }
 }
 
-uint32_t UDPParser::Build(const uint8_t *const pUDPPayload, uint32_t udpPayloadLen, uint8_t * pIPPayload)
+uint32_t UDPParser::Build(const uint8_t *const pUDPPayload,
+    uint32_t udpPayloadLen, uint8_t *pIPPayload, uint32_t packetMaxLen)
 {
-    length = (uint16_t)udpPayloadLen + 8;
+    //UDP length is a 16-bit field and includes this 8-byte header.
+    uint64_t newLength = (uint64_t)udpPayloadLen + 8;
+    if((pIPPayload == NULL) ||
+        ((udpPayloadLen > 0) && (pUDPPayload == NULL)) ||
+        (newLength > UINT16_MAX) || (newLength > packetMaxLen))
+    {
+        return 0;
+    }
+
+    length = (uint16_t)newLength;
 
     pIPPayload[0] = UNPACK_U16(srcPort, 0);
     pIPPayload[1] = UNPACK_U16(srcPort, 1);
@@ -66,7 +88,10 @@ uint32_t UDPParser::Build(const uint8_t *const pUDPPayload, uint32_t udpPayloadL
     pIPPayload[5] = UNPACK_U16(length, 1);
     pIPPayload[6] = 0;
     pIPPayload[7] = 0;
-    memcpy(&pIPPayload[8], pUDPPayload, udpPayloadLen);
+    if(udpPayloadLen > 0)
+    {
+        memmove(&pIPPayload[8], pUDPPayload, udpPayloadLen);
+    }
     return length;
 }
 
@@ -118,7 +143,7 @@ std::string UDPPortToStr(uint16_t portNo)
         break;
         case 161:
         case 162:
-        str = "IMAP";
+        str = "SNMP";
         break;
         case 319:
         case 320:

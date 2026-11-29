@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "port.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +41,7 @@ SOFTWARE.
 #include <linux/if.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <poll.h>
 #include <pcap.h>
 #include "eth_parser.h"
 #include <thread>
@@ -52,6 +57,10 @@ PortPCAP::PortPCAP(uint32_t _id, const char * _name, MACAddress _mac, IPv4Addres
     m_pcap = NULL;
     m_filterStr[0] = 0;
     m_pcap_errbuf[0] = 0;
+    m_pcapNet = 0;
+    m_pcapMask = PCAP_NETMASK_UNKNOWN;
+    memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+    m_noTxThreads = 0;
 }
 
 
@@ -98,6 +107,7 @@ Status_t GetMacAddress(const char * ifName, MACAddress &mac)
             const unsigned char* macStr = (unsigned char*)ifr.ifr_hwaddr.sa_data;
 
             mac.FromByteArray(macStr);
+            close(fd);
             return STATUS_OK;
         }
     }
@@ -118,52 +128,78 @@ Status_t PortPCAP::PortClose()
         pcap_close(m_pcap);
         m_pcap = NULL;
     }
+    pcap_freecode(&m_pcapFilter);
+    memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
     isActive = false;
+    isTxActive = false;
     m_mutex.unlock();
     return STATUS_OK;
 }
 
 Status_t PortPCAP::PortOpen()
 {
-    m_mutex.lock();
-
-    if (pcap_lookupnet(ifName, &m_pcapNet, &m_pcapMask, m_pcap_errbuf) == -1)
     {
-        fprintf(stderr, "Couldn't get netmask for device %s: %s\n", ifName, m_pcap_errbuf);
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        if(m_pcap != NULL)
+        {
+            fprintf(stderr, "Port %s is already open\n", ifName);
+            return STATUS_ERROR;
+        }
+
         m_pcapNet = 0;
         m_pcapMask = PCAP_NETMASK_UNKNOWN;
-    }
-
-    m_pcap = pcap_open_live(ifName, 66000, 1, 1, m_pcap_errbuf);
-    if (!m_pcap)
-    {
-        printf("Failed to init pcap device %s: %s\r\n", ifName, m_pcap_errbuf);
-        m_mutex.unlock();
-        return STATUS_ERROR;
-    }
-
-    if(strlen(m_filterStr) > 0)
-    {
-        if( 0 != pcap_compile(m_pcap, &m_pcapFilter, m_filterStr, 0,
-        m_pcapNet))
+        if (pcap_lookupnet(ifName, &m_pcapNet, &m_pcapMask, m_pcap_errbuf) == -1)
         {
-            fprintf(stderr, "Couldn't parse filter %s: %s\n", m_filterStr, pcap_geterr(m_pcap));
-            m_mutex.unlock();
+            fprintf(stderr, "Couldn't get netmask for device %s: %s\n", ifName, m_pcap_errbuf);
+            m_pcapNet = 0;
+            m_pcapMask = PCAP_NETMASK_UNKNOWN;
+        }
+
+        // Promiscuous mode is requested via pcap_open_live's promisc argument.
+        pcap_t *pCap = pcap_open_live(ifName, ETH_MAX_PKT_LEN_B, 1, 1, m_pcap_errbuf);
+        if (pCap == NULL)
+        {
+            printf("Failed to init pcap device %s: %s\r\n", ifName, m_pcap_errbuf);
             return STATUS_ERROR;
         }
-        if (pcap_setfilter(m_pcap, &m_pcapFilter) == -1)
+        m_pcap = pCap;
+
+        if(strlen(m_filterStr) > 0)
         {
-            fprintf(stderr, "Couldn't install filter %s: %s\n", m_filterStr, pcap_geterr(m_pcap));
-            m_mutex.unlock();
+            // Release a program compiled while the port was closed.
+            pcap_freecode(&m_pcapFilter);
+            memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+            if( 0 != pcap_compile(m_pcap, &m_pcapFilter, m_filterStr, 0, m_pcapNet))
+            {
+                fprintf(stderr, "Couldn't parse filter %s: %s\n", m_filterStr, pcap_geterr(m_pcap));
+                pcap_close(m_pcap);
+                m_pcap = NULL;
+                memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+                return STATUS_ERROR;
+            }
+            if (pcap_setfilter(m_pcap, &m_pcapFilter) == -1)
+            {
+                fprintf(stderr, "Couldn't install filter %s: %s\n", m_filterStr, pcap_geterr(m_pcap));
+                pcap_freecode(&m_pcapFilter);
+                memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+                pcap_close(m_pcap);
+                m_pcap = NULL;
+                return STATUS_ERROR;
+            }
+        }
+
+        //pcap_set_immediate_mode(pcap, 1);
+        if (pcap_setnonblock(m_pcap, 1, m_pcap_errbuf) == -1)
+        {
+            fprintf(stderr, "Couldn't set nonblocking mode on %s: %s\n", ifName, m_pcap_errbuf);
+            pcap_freecode(&m_pcapFilter);
+            memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+            pcap_close(m_pcap);
+            m_pcap = NULL;
             return STATUS_ERROR;
         }
     }
-
-    //pcap_set_immediate_mode(pcap, 1);
-    pcap_setnonblock(m_pcap, 1, m_pcap_errbuf);
-    pcap_set_promisc(m_pcap, 1);
-
-    m_mutex.unlock();
 
     StartCapture();
 
@@ -172,26 +208,59 @@ Status_t PortPCAP::PortOpen()
 
 Status_t PortPCAP::SetCaptureFilter(const char * filter)
 {
-    pcap_t *pCap = pcap_open_live(ifName, 66000, 1, 1, m_pcap_errbuf);
-
-    if(pCap == NULL)
+    if (filter == NULL)
     {
         return STATUS_ERROR;
     }
 
-    else if( 0 != pcap_compile(pCap, &m_pcapFilter, filter, 0,
-        m_pcapNet))
+    // m_pcapNet is only meaningful after a successful PortOpen(). Compile
+    // against the link type directly so no extra live handle (and no extra
+    // privilege/device open) is needed just to validate a filter string.
+    bpf_u_int32 net = PCAP_NETMASK_UNKNOWN;
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_pcap != NULL)
+        {
+            net = m_pcapNet;
+        }
+    }
 
+    pcap_t *pDead = pcap_open_dead(DLT_EN10MB, ETH_MAX_PKT_LEN_B);
+    if(pDead == NULL)
+    {
         return STATUS_ERROR;
     }
 
-    strcpy(m_filterStr, filter);
-
-    if(pCap != NULL)
+    struct bpf_program newFilter;
+    memset(&newFilter, 0, sizeof(newFilter));
+    if(pcap_compile(pDead, &newFilter, filter, 1, net) != 0)
     {
-        pcap_close(pCap);
+        fprintf(stderr, "Couldn't parse filter %s: %s\n",
+            filter, pcap_geterr(pDead));
+        pcap_close(pDead);
+        return STATUS_ERROR;
     }
+    // pcap_close() does not free the caller-owned compiled program; that is
+    // done below once the filter has been installed or rejected.
+    pcap_close(pDead);
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+    // Apply immediately when the port is already open; otherwise PortOpen()
+    // will install the stored string on the next open.
+    if(m_pcap != NULL)
+    {
+        if(pcap_setfilter(m_pcap, &newFilter) == -1)
+        {
+            fprintf(stderr, "Couldn't install filter %s: %s\n",
+                filter, pcap_geterr(m_pcap));
+            pcap_freecode(&newFilter);
+            return STATUS_ERROR;
+        }
+    }
+    pcap_freecode(&m_pcapFilter);
+    memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+    m_pcapFilter = newFilter;
+    snprintf(m_filterStr, sizeof(m_filterStr), "%s", filter);
 
     return STATUS_OK;
 }
@@ -199,7 +268,7 @@ Status_t PortPCAP::SetCaptureFilter(const char * filter)
 void PortPCAP::captureThread()
 {
     uint8_t pPacket[ETH_MAX_PKT_LEN_B];
-    while(isActive)
+    while(isActive.load())
     {
         struct timeval ts;
         uint32_t packetLen = PortRecvRawPacket(pPacket, &ts);
@@ -213,7 +282,30 @@ void PortPCAP::captureThread()
         }
         else
         {
-            usleep(5);
+            // Avoid spinning at ~200k wakeups/s while idle: wait for the
+            // pcap handle to become readable instead of sleeping a few us.
+            int fd = -1;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                if(m_pcap != NULL)
+                {
+                    fd = pcap_get_selectable_fd(m_pcap);
+                }
+            }
+
+            if(fd >= 0)
+            {
+                struct pollfd pfd;
+                pfd.fd = fd;
+                pfd.events = POLLIN;
+                pfd.revents = 0;
+                poll(&pfd, 1, 50);
+            }
+            else
+            {
+                // Some pcap backends have no selectable descriptor.
+                usleep(50000);
+            }
         }
 
     }
@@ -225,32 +317,58 @@ void PortPCAP::transmitThread()
 
     uint8_t pPacket[ETH_MAX_PKT_LEN_B];
 
-    while(isTxActive)
+    while(isTxActive.load())
     {
-        m_mutex.lock();
-        uint16_t seqNo = m_txPktDef.def.ethHdr.seqNo;
-        m_txPktDef.def.ethHdr.seqNo++;
+        uint32_t pktLen = 0;
+        uint32_t periodUS = 1;
+        bool injected = false;
 
-        UNPACK_U32_ARR(payload, 0, (uint32_t)seqNo);
-
-        for(uint32_t i=4; i< m_txPktDef.def.payloadLen; i++)
         {
-            seqNo++;
-            payload[i] = (uint8_t)(seqNo%255);
+            std::lock_guard<std::mutex> lock(m_mutex);
+            // Zero means no sleep between transmissions (maximum rate).
+            periodUS = m_txPktDef.periodUS;
+
+            if(m_pcap != NULL)
+            {
+                uint16_t seqNo = m_txPktDef.def.ethHdr.seqNo;
+                m_txPktDef.def.ethHdr.seqNo++;
+
+                UNPACK_U32_ARR(payload, 0, (uint32_t)seqNo);
+
+                uint32_t fillLen = MIN(m_txPktDef.def.payloadLen,
+                    (uint32_t)(sizeof(payload) - 4));
+                for(uint32_t i=4; i< fillLen; i++)
+                {
+                    seqNo++;
+                    payload[i] = (uint8_t)(seqNo%255);
+                }
+
+                uint32_t builtLen = m_txPktDef.def.Build(pPacket, payload);
+                if((builtLen > 0) && (builtLen <= sizeof(pPacket)))
+                {
+                    if(pcap_inject(m_pcap, pPacket, builtLen) == (int)builtLen)
+                    {
+                        pktLen = builtLen;
+                        injected = true;
+                    }
+                    else
+                    {
+                        fprintf(stderr, "Failed to inject packet on %s: %s\n",
+                            ifName, pcap_geterr(m_pcap));
+                    }
+                }
+            }
         }
 
-        uint32_t pktLen = m_txPktDef.def.Build(pPacket, payload);
-
-        pcap_inject(m_pcap, pPacket, pktLen);
-        m_mutex.unlock();
-
-        if(m_txCallback != NULL)
+        if(injected && (m_txCallback != NULL))
         {
             m_txCallback(this, m_pRef, pPacket, pktLen);
         }
 
-        usleep(m_txPktDef.periodUS);
-        seqNo ++;
+        if(periodUS > 0)
+        {
+            usleep((useconds_t)periodUS);
+        }
     }
 }
 
@@ -271,26 +389,28 @@ void PortPCAP::StopCapture()
 
 uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
 {
-    struct pcap_pkthdr header; /* The header that pcap gives us */
+    struct pcap_pkthdr *pHeader = NULL; /* The header that pcap gives us */
+    const u_char *pBuf = NULL;
 
     uint32_t ret = 0;
 
-    m_mutex.lock();
+    std::lock_guard<std::mutex> lock(m_mutex);
 
     if(m_pcap != NULL)
     {
         /* Grab a packet */
-        const uint8_t *pBuf = pcap_next(m_pcap, &header);
+        int rc = pcap_next_ex(m_pcap, &pHeader, &pBuf);
 
-        if ((header.len > 0) && (header.len <= 66000) && (pBuf != NULL))
+        if ((rc == 1) && (pHeader != NULL) && (pBuf != NULL) && (pHeader->caplen > 0))
         {
-            int maxToCopy = MIN(header.len, ETH_MAX_PKT_LEN_B);
-            memcpy(pBuffer, pBuf, maxToCopy);
-            *pTS = header.ts;
-            ret = (uint32_t)header.len;
+            /* caplen can be less than len when the snapshot length is smaller
+               than the original packet; only the captured bytes are valid. */
+            uint32_t copyLen = MIN((uint32_t)pHeader->caplen, (uint32_t)ETH_MAX_PKT_LEN_B);
+            memcpy(pBuffer, pBuf, copyLen);
+            *pTS = pHeader->ts;
+            ret = copyLen;
         }
     }
-    m_mutex.unlock();
 
     return ret;
 }
@@ -298,42 +418,81 @@ uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
 
 Status_t PortPCAP::StartTransmit()
 {
-    if(m_txPktDef.name != "undefined")
+    if(isTxActive.load())
     {
-        m_txPktDef.def.payloadLen = m_txPktDef.def.pktLenB;
+        fprintf(stderr, "Transmitter on %s is already active\n", ifName);
+        return STATUS_ERROR;
+    }
 
-        if(m_txPktDef.def.ethHdr.isValid)
+    uint32_t noThreads = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if(m_txPktDef.name == "undefined")
         {
-            m_txPktDef.def.payloadLen -= 14;
-            if(m_txPktDef.def.ethHdr.isCTagged)
-            {
-                m_txPktDef.def.payloadLen -= 4;
-            }
-
-            if(m_txPktDef.def.ipHdr.isValid)
-            {
-                m_txPktDef.def.payloadLen -= 20;
-
-                if(m_txPktDef.def.udpHdr.isValid)
-                {
-                    m_txPktDef.def.payloadLen -= 8;
-                }
-            }
+            return STATUS_OK;
         }
 
-        isTxActive = true;
+        // GetPktOverhead() accounts for the ethernet, C-tag, R-tag, IP and UDP headers.
+        uint32_t overheadB = m_txPktDef.def.GetPktOverhead();
+        if(m_txPktDef.def.pktLenB <= overheadB)
+        {
+            fprintf(stderr, "Invalid transmit packet length on %s\n", ifName);
+            return STATUS_ERROR;
+        }
+        m_txPktDef.def.payloadLen = m_txPktDef.def.pktLenB - overheadB;
 
-        for(uint32_t i=0; i< m_txPktDef.noThreads; i++)
+        noThreads = MAX(1u, MIN(m_txPktDef.noThreads, MaxTxThreads()));
+        m_txPktDef.noThreads = noThreads;
+    }
+
+    bool expected = false;
+    if(!isTxActive.compare_exchange_strong(expected, true))
+    {
+        fprintf(stderr, "Transmitter on %s is already active\n", ifName);
+        return STATUS_ERROR;
+    }
+
+    m_noTxThreads = noThreads;
+    m_transmitThreadRef.clear();
+    m_transmitThreadRef.resize(m_noTxThreads);
+    for(uint32_t i=0; i< m_noTxThreads; i++)
+    {
+        try
         {
             m_transmitThreadRef[i] = std::thread (&PortPCAP::transmitThread, this);
         }
-
-        for(uint32_t i=0; i< m_txPktDef.noThreads; i++)
+        catch(...)
         {
-            if(!m_transmitThreadRef[i].joinable())
+            fprintf(stderr, "Failed to start transmit thread on %s\n", ifName);
+            isTxActive = false;
+            for(uint32_t j=0; j< i; j++)
             {
-                return STATUS_ERROR;
+                if(m_transmitThreadRef[j].joinable())
+                {
+                    m_transmitThreadRef[j].join();
+                }
             }
+            m_noTxThreads = 0;
+            m_transmitThreadRef.clear();
+            return STATUS_ERROR;
+        }
+    }
+
+    for(uint32_t i=0; i< m_noTxThreads; i++)
+    {
+        if(!m_transmitThreadRef[i].joinable())
+        {
+            isTxActive = false;
+            for(uint32_t j=0; j< i; j++)
+            {
+                if(m_transmitThreadRef[j].joinable())
+                {
+                    m_transmitThreadRef[j].join();
+                }
+            }
+            m_noTxThreads = 0;
+            m_transmitThreadRef.clear();
+            return STATUS_ERROR;
         }
     }
 
@@ -343,17 +502,20 @@ Status_t PortPCAP::StartTransmit()
 void PortPCAP::StopTransmit()
 {
     isTxActive = false;
-    for(uint32_t i=0; i< m_txPktDef.noThreads; i++)
+    for(uint32_t i=0; i< m_noTxThreads; i++)
     {
         if (m_transmitThreadRef[i].joinable())
         {
             m_transmitThreadRef[i].join();
         }
     }
+    m_noTxThreads = 0;
+    m_transmitThreadRef.clear();
 }
 
 void PortPCAP::SetTxPacket(const PktDef & txPktDef)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_txPktDef = txPktDef;
     if(m_txPktDef.def.ethHdr.srcMac.IsZero())
     {

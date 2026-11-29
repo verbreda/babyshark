@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef ARP_PARSER_H
 #define ARP_PARSER_H
 
@@ -74,8 +78,12 @@ struct ARPParser
     bool IsEqual(const ARPParser &pOther)
     {
         if( (isValid == pOther.isValid) &&
+           (oper == pOther.oper) &&
+           (htype == pOther.htype) &&
+           (ptype == pOther.ptype) &&
            (sha == pOther.sha) &&
            (spa == pOther.spa) &&
+           (tha == pOther.tha) &&
            (tpa == pOther.tpa))
         {
             return true;

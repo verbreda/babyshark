@@ -22,17 +22,47 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "streamitem.h"
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 
+StreamItem::StreamItem(const StreamItem& other)
+    : PktStats(other),
+      m_isInUse(other.m_isInUse.load()),
+      m_isLocked(other.m_isLocked.load())
+{
+    std::lock_guard<std::mutex> lock(other.m_mutex);
+    m_parsedPkt = other.m_parsedPkt;
+}
+
+void StreamItem::Clear()
+{
+    if(!m_isLocked.load())
+    {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_parsedPkt.Clear();
+        }
+        m_isInUse = false;
+    }
+}
 
 void StreamItem::SetParsedPkt(const PktParser & parsedPkt)
 {
-    m_mutex.lock();
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_parsedPkt = parsedPkt;
-    m_mutex.unlock();
+}
+
+bool StreamItem::IsEqualTo(const PktParser& other)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_parsedPkt.IsEqual(other);
 }
 
 int StreamItem::Compare(StreamSort sortType, StreamItem &other)
@@ -40,6 +70,12 @@ int StreamItem::Compare(StreamSort sortType, StreamItem &other)
     int retval = 0;
     uint16_t thisport = 0xffff;
     uint16_t otherport = 0xffff;
+
+    // Both parsed packets are read while sorting; protect them together so
+    // capture thread updates cannot race with the comparator.
+    std::unique_lock<std::mutex> lockThis(m_mutex, std::defer_lock);
+    std::unique_lock<std::mutex> lockOther(other.m_mutex, std::defer_lock);
+    std::lock(lockThis, lockOther);
 
     switch(sortType)
     {

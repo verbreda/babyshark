@@ -22,10 +22,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "draw_common.h"
 #include "page_raw.h"
 #include "data.h"
 #include <tgmath.h>
+#include <vector>
 #include "chart.h"
 
 #define COL_START_ID 1
@@ -88,7 +93,7 @@ void PageRaw::DrawData()
     wclrtobot(m_pWin);
 
     row = HEADER_ROW_START;
-    uint32_t col = m_pageCols-21;
+    uint32_t col = (m_pageCols > 21) ? m_pageCols-21 : 0;
 
     wmove(m_pWin, row, col);
 
@@ -194,13 +199,16 @@ void PageRaw::DrawData()
             ch.dataColor = GetConfig().GetThemeColor(THEME_COLOR_HIGHLIGHTED_FG);
 
             //Draw graph
-            double wireMbps[ch.xIntervalCnt];
-            pItem->GetWireMbps(wireMbps, ch.xIntervalCnt, m_windowMS);
+            std::vector<double> wireMbps(ch.xIntervalCnt, 0.0);
+            uint64_t lastUpdateMS = pItem->GetLastUpdateTimeMS();
+            pItem->GetWireMbps(wireMbps.data(), ch.xIntervalCnt, m_windowMS);
 
-            ch.xMaxVal = pItem->GetLastUpdateTimeMS() & 0xffff;
-            ch.xMinVal = ch.xMaxVal - m_windowMS;
-            ch.xIntervalVal = m_windowMS/10;
-            ch.Draw(m_pWin, pItem->GetLastUpdateTimeMS(), wireMbps, ch.xIntervalCnt);
+            int64_t xMaxVal = (int64_t)lastUpdateMS;
+            int64_t xMinVal = xMaxVal - (int64_t)m_windowMS;
+            ch.xMaxVal = (xMaxVal > 0) ? xMaxVal : 0;
+            ch.xMinVal = (xMinVal > 0) ? xMinVal : 0;
+            ch.xIntervalVal = (m_windowMS > 9) ? (int64_t)(m_windowMS/10) : 1;
+            ch.Draw(m_pWin, lastUpdateMS, wireMbps.data(), ch.xIntervalCnt);
         }
     }
     else

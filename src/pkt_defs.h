@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #ifndef PKT_DEFS_H
 #define PKT_DEFS_H
 
@@ -68,10 +72,66 @@ class PktDefs : public std::vector<PktDef>
     public:
     PktDefs();
     ~PktDefs();
-    uint32_t SelectedIdx();
+    uint32_t SelectedIdx()
+    {
+        ClampSelection();
+        return m_selectedIdx;
+    }
+
+    void ClampSelection()
+    {
+        if (empty())
+        {
+            m_selectedIdx = 0;
+        }
+        else if (m_selectedIdx >= size())
+        {
+            m_selectedIdx = (uint32_t)size() - 1;
+        }
+    }
+
+    void ValidateSelection()
+    {
+        ClampSelection();
+    }
+
+    void Home()
+    {
+        m_selectedIdx = 0;
+    }
+
+    void End()
+    {
+        if (empty())
+        {
+            m_selectedIdx = 0;
+        }
+        else
+        {
+            m_selectedIdx = (uint32_t)size() - 1;
+        }
+    }
+
+    void SetSelectedIdx(uint32_t selectedIdx)
+    {
+        if (selectedIdx < size())
+        {
+            m_selectedIdx = selectedIdx;
+        }
+        else
+        {
+            ClampSelection();
+        }
+    }
 
     void LineUp()
     {
+        if (empty())
+        {
+            m_selectedIdx = 0;
+            return;
+        }
+        ClampSelection();
         m_selectedIdx =
             (m_selectedIdx > 0) ?
             m_selectedIdx - 1 :
@@ -79,10 +139,16 @@ class PktDefs : public std::vector<PktDef>
     }
     void LineDown()
     {
+        if (empty())
+        {
+            m_selectedIdx = 0;
+            return;
+        }
+        ClampSelection();
         m_selectedIdx =
             (m_selectedIdx + 1 < size()) ?
             m_selectedIdx + 1 :
-            size() - 1;
+            (uint32_t)size() - 1;
     }
 };
 

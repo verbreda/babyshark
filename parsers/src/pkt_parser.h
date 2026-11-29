@@ -22,6 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 
 #ifndef PKT_PARSER_H
 #define PKT_PARSER_H
@@ -60,12 +64,31 @@ struct PktParser
         Clear();
     }
 
+    //Rebase the payload pointer into this object's own copy of the packet.
+    PktParser(const PktParser &other)
+    {
+        CopyFrom(other);
+    }
+
+    PktParser &operator=(const PktParser &other)
+    {
+        if(this != &other)
+        {
+            CopyFrom(other);
+        }
+        return *this;
+    }
+
     uint32_t GetPktMaxLen(void)
     {
         uint32_t maxLength = 1514; //untagged max len
         
         if(ethHdr.isValid)
         {
+            if(ethHdr.isSTagged)
+            {
+                maxLength += 4;
+            }
             if(ethHdr.isCTagged)
             {
                 maxLength += 4;
@@ -90,6 +113,10 @@ struct PktParser
         if(ethHdr.isValid)
         {
             overheadB += 14;
+            if(ethHdr.isSTagged)
+            {
+                overheadB += 4;
+            }
             if(ethHdr.isCTagged)
             {
                 overheadB += 4;
@@ -98,10 +125,15 @@ struct PktParser
             {
                 overheadB += 6;
             }
-            
+
             if(ipHdr.isValid)
             {
-                overheadB += 20;
+                uint32_t ipHdrLen = (uint32_t)ipHdr.IHL * 4;
+                if((ipHdr.IHL < 5) || (ipHdrLen > ETH_MAX_PKT_LEN_B))
+                {
+                    ipHdrLen = IPV4_MIN_HDR_LEN_B;
+                }
+                overheadB += ipHdrLen;
 
                 if(udpHdr.isValid)
                 {
@@ -109,8 +141,37 @@ struct PktParser
                 }
                 else if(tcpHdr.isValid)
                 {
-                    overheadB += 20;
+                    uint32_t tcpHdrLen = (uint32_t)tcpHdr.dataOffset * 4;
+                    if((tcpHdr.dataOffset < 5) ||
+                        (tcpHdrLen > ETH_MAX_PKT_LEN_B))
+                    {
+                        tcpHdrLen = TCP_HDR_MIN_LEN_B;
+                    }
+                    overheadB += tcpHdrLen;
                 }
+            }
+            else if(ipv6Hdr.isValid)
+            {
+                overheadB += IPV6_HDR_LEN_B;
+
+                if(udpHdr.isValid)
+                {
+                    overheadB += 8;
+                }
+                else if(tcpHdr.isValid)
+                {
+                    uint32_t tcpHdrLen = (uint32_t)tcpHdr.dataOffset * 4;
+                    if((tcpHdr.dataOffset < 5) ||
+                        (tcpHdrLen > ETH_MAX_PKT_LEN_B))
+                    {
+                        tcpHdrLen = TCP_HDR_MIN_LEN_B;
+                    }
+                    overheadB += tcpHdrLen;
+                }
+            }
+            else if(arpHdr.isValid)
+            {
+                overheadB += 28;
             }
         }
         return overheadB;
@@ -118,17 +179,22 @@ struct PktParser
 
     uint32_t GetPayloadMaxLen(void)
     {
-        return GetPktMaxLen() - GetPktOverhead();
+        uint32_t maxLen = GetPktMaxLen();
+        uint32_t overhead = GetPktOverhead();
+        return (overhead >= maxLen) ? 0 : (maxLen - overhead);
     }
 
     uint32_t GetPayloadMinLen(void)
     {
-        return GetPktMinLen() - GetPktOverhead();
+        uint32_t minLen = GetPktMinLen();
+        uint32_t overhead = GetPktOverhead();
+        return (overhead >= minLen) ? 0 : (minLen - overhead);
     }
 
     void PktLenToPayloadLen(void)
     {
-        payloadLen = pktLenB - GetPktOverhead();
+        uint32_t overhead = GetPktOverhead();
+        payloadLen = (overhead >= pktLenB) ? 0 : (pktLenB - overhead);
     }
 
     void PayloadLenToPktLen(void)
@@ -144,7 +210,10 @@ struct PktParser
         ipv6Hdr.Clear();
         udpHdr.Clear();
         tcpHdr.Clear();
+        arpHdr.Clear();
         igmpHdr.Clear();
+        ptpHdr.Clear();
+        portId = 0;
         payloadLen = 0;
         pktLenB = 0;
         pPayload = NULL;
@@ -153,7 +222,13 @@ struct PktParser
 
     Status_t Parse(uint8_t * pPkt, uint32_t pktLen);
 
-    uint32_t Build(uint8_t *pPktBuffer, uint8_t * pPayload);
+    uint32_t Build(uint8_t *pPktBuffer, uint8_t *pPayload,
+        uint32_t packetMaxLen = ETH_MAX_PKT_LEN_B);
+
+    private:
+    void CopyFrom(const PktParser &other);
+
+    public:
 
 
     bool IsEqual(const PktParser &other)
@@ -243,6 +318,18 @@ struct PktParser
             }
         }
         else if(other.arpHdr.isValid)
+        {
+            return false;
+        }
+
+        if(ptpHdr.isValid)
+        {
+            if(!ptpHdr.IsEqual(other.ptpHdr))
+            {
+                return false;
+            }
+        }
+        else if(other.ptpHdr.isValid)
         {
             return false;
         }

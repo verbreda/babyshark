@@ -22,13 +22,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "ptp_parser.h"
 #include <gtest/gtest.h>
 #include "pkt_parser.h"
+#include "checksum16.h"
 #include <pcap/pcap.h>
 #include <string>
 #include <iostream>
+#include <cstdio>
+#include <cstring>
 #include <dirent.h>
+#include <sys/stat.h>
 
 
 #define PTP_V1_PCAP_FILE_NAME "PTP_sync.pcap"
@@ -48,18 +56,16 @@ PktParser parser;
 uint8_t pktBuffer[BUFFER_SIZE];
 uint32_t pktLen = 0;
 
-pcap_t * g_pcapHandle;
+pcap_t * g_pcapHandle = NULL;
 
 static Status_t GetPCAPPacket(const char * filename, uint32_t pktIdx, uint8_t *pBuffer, uint32_t *pLen)
 {
     char filepath[FILENAME_MAX];
-    strcpy(filepath, g_pcapPath);
-    strcat(filepath, "/");
-    strcat(filepath, filename);
+    snprintf(filepath, sizeof(filepath), "%s/%s", g_pcapPath, filename);
 
-    g_pcapHandle = pcap_open_offline(filepath, g_errBuf);
+    pcap_t *pcapHandle = pcap_open_offline(filepath, g_errBuf);
 
-    if(g_pcapHandle == NULL)
+    if(pcapHandle == NULL)
     {
         std::cout << "pcap_open_offline failed with" << std::string(g_errBuf) << std::endl;
         return STATUS_ERROR;
@@ -70,21 +76,24 @@ static Status_t GetPCAPPacket(const char * filename, uint32_t pktIdx, uint8_t *p
 
     for(uint32_t i = 0; i <= pktIdx; i++)
     {
-        if(1 != pcap_next_ex(g_pcapHandle, &header, &pkt_data))
+        if(1 != pcap_next_ex(pcapHandle, &header, &pkt_data))
         {
+            pcap_close(pcapHandle);
             return STATUS_ERROR;
         }
     }
 
-    if(header->len > BUFFER_SIZE)
+    //caplen is the number of bytes actually captured, and may be less than len.
+    if(header->caplen > BUFFER_SIZE)
     {
+        pcap_close(pcapHandle);
         return STATUS_ERROR;
     }
 
-    memcpy(pBuffer, pkt_data, header->len);
-    *pLen = (uint32_t)header->len;
+    memcpy(pBuffer, pkt_data, header->caplen);
+    *pLen = (uint32_t)header->caplen;
 
-    pcap_close(g_pcapHandle);
+    pcap_close(pcapHandle);
     return STATUS_OK;
 }
 
@@ -167,33 +176,242 @@ TEST(TestGenericParsing, TestGenericPCAPSForCoverage)
         }
 
         char filepath[FILENAME_MAX];
-        strcpy(filepath, g_pcapPath);
-        strcat(filepath, "/");
-        strcat(filepath, ent->d_name);
+        snprintf(filepath, sizeof(filepath), "%s/%s", g_pcapPath, ent->d_name);
 
-    
         std::cout << "Processing: " << std::string(filepath) << std::endl;
 
         g_pcapHandle = pcap_open_offline(filepath, g_errBuf);
 
-        ASSERT_TRUE(g_pcapHandle != NULL);
+        if(g_pcapHandle == NULL)
+        {
+            closedir(dir);
+            ASSERT_TRUE(g_pcapHandle != NULL);
+        }
         
         struct pcap_pkthdr *header;
         const u_char *pkt_data;
 
         while(1 == pcap_next_ex(g_pcapHandle, &header, &pkt_data))
         {
-            if(header->len <= BUFFER_SIZE)
+            if(header->caplen <= BUFFER_SIZE)
             {
-                memcpy(pktBuffer, pkt_data, header->len);
-                parser.Parse(pktBuffer, (uint32_t)header->len);
+                memcpy(pktBuffer, pkt_data, header->caplen);
+                parser.Parse(pktBuffer, (uint32_t)header->caplen);
             }
         }
 
         pcap_close(g_pcapHandle);
+        g_pcapHandle = NULL;
 
     }
     closedir (dir);
+}
+
+
+//Deterministic, self-contained tests (no pcap files required).
+
+TEST(TestIPV4Parsing, RejectsInvalidIHL)
+{
+    uint8_t ip[20];
+    const uint8_t *pPayload = NULL;
+    uint32_t payloadLen = 0;
+    IPV4Parser ipParser;
+
+    memset(ip, 0, sizeof(ip));
+
+    ip[0] = 0x44; //version 4, IHL 4 (below minimum)
+    EXPECT_EQ(STATUS_ERROR,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+
+    ip[0] = 0x46; //IHL 6 needs a 24-byte header
+    EXPECT_EQ(STATUS_ERROR,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+
+    ip[0] = 0x45;
+    EXPECT_EQ(STATUS_OK,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+    EXPECT_EQ(0u, payloadLen);
+
+    ip[3] = 40; //claims more data than was captured: clamp to captured bytes
+    EXPECT_EQ(STATUS_OK,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+    EXPECT_EQ(0u, payloadLen);
+
+    ip[3] = 18; //total length smaller than the header
+    EXPECT_EQ(STATUS_ERROR,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+}
+
+TEST(TestTCPParsing, ValidatesDataOffsetAndOptions)
+{
+    uint8_t seg[28];
+    const uint8_t *pPayload = NULL;
+    uint32_t payloadLen = 0;
+    TCPParser tcpParser;
+
+    memset(seg, 0, sizeof(seg));
+
+    seg[12] = 0x40; //dataOffset 4
+    EXPECT_EQ(STATUS_ERROR,
+        tcpParser.Parse(seg, sizeof(seg), &pPayload, &payloadLen));
+
+    seg[12] = 0x60; //dataOffset 6, but only 20 bytes captured
+    EXPECT_EQ(STATUS_ERROR,
+        tcpParser.Parse(seg, TCP_HDR_MIN_LEN_B, &pPayload, &payloadLen));
+
+    seg[12] = 0x50; //minimum valid header, no options
+    EXPECT_EQ(STATUS_OK,
+        tcpParser.Parse(seg, TCP_HDR_MIN_LEN_B, &pPayload, &payloadLen));
+    EXPECT_EQ(0u, payloadLen);
+    EXPECT_EQ(0u, tcpParser.optionCount);
+
+    seg[12] = 0x60;
+    seg[20] = TCP_HDR_OPTION_KIND_MAX_SEG_SIZE;
+    seg[21] = 4;
+    seg[22] = 0x05;
+    seg[23] = 0xB4;
+    EXPECT_EQ(STATUS_OK,
+        tcpParser.Parse(seg, sizeof(seg), &pPayload, &payloadLen));
+    EXPECT_EQ(4u, payloadLen);
+    ASSERT_EQ(1u, tcpParser.optionCount);
+    EXPECT_EQ(2u, tcpParser.options[0].length);
+    EXPECT_EQ(0x05, tcpParser.options[0].data[0]);
+    EXPECT_EQ(0xB4, tcpParser.options[0].data[1]);
+
+    seg[21] = 32; //option runs past the end of the header
+    EXPECT_EQ(STATUS_ERROR,
+        tcpParser.Parse(seg, sizeof(seg), &pPayload, &payloadLen));
+}
+
+TEST(TestIPv6Parsing, DispatchesIPv6UDPAndPTP)
+{
+    const uint32_t frameLen = 14 + IPV6_HDR_LEN_B + 8;
+    uint8_t frame[frameLen];
+    PktParser pktParser;
+
+    memset(frame, 0, sizeof(frame));
+    frame[12] = 0x86; //EtherType IPv6
+    frame[13] = 0xDD;
+    frame[14] = 0x60; //version 6
+    frame[19] = 8; //IPv6 payload length
+    frame[20] = IP_PROTOCOL_UDP;
+    frame[54] = 0x1F; frame[55] = 0x40; //src port 8000
+    frame[56] = 0x13; frame[57] = 0x88; //dst port 5000
+    frame[59] = 8; //UDP length
+
+    ASSERT_EQ(STATUS_OK, pktParser.Parse(frame, sizeof(frame)));
+    EXPECT_TRUE(pktParser.ipv6Hdr.isValid);
+    EXPECT_TRUE(pktParser.udpHdr.isValid);
+    EXPECT_EQ(5000u, pktParser.udpHdr.dstPort);
+
+    //The same frame addressed to PTP event port 319 is routed to PTPParser.
+    frame[56] = 0x01;
+    frame[57] = 0x3F;
+    EXPECT_EQ(STATUS_ERROR,
+        pktParser.Parse(frame, sizeof(frame))); //no PTP payload present
+}
+
+TEST(TestIGMPParsing, V3ReportSourceList)
+{
+    uint8_t msg[24];
+    IGMPParser igmpParser;
+
+    memset(msg, 0, sizeof(msg));
+    msg[0] = IGMP_TYPE_V3_REPORT;
+    msg[7] = 1; //one group record
+    msg[8] = MODE_IS_INCLUDE;
+    msg[9] = 0; //no auxiliary data
+    msg[11] = 2; //two sources
+    msg[12] = 239; msg[13] = 1; msg[14] = 2; msg[15] = 3;
+    msg[16] = 10; msg[17] = 0; msg[18] = 0; msg[19] = 1;
+    msg[20] = 10; msg[21] = 0; msg[22] = 0; msg[23] = 2;
+
+    ASSERT_EQ(STATUS_OK, igmpParser.Parse(msg, sizeof(msg)));
+    ASSERT_EQ(1u, igmpParser.v3Report.groupRecords.size());
+    IGMPV3GroupRecord &rec = igmpParser.v3Report.groupRecords[0];
+    EXPECT_EQ(MODE_IS_INCLUDE, rec.recordType);
+    EXPECT_EQ(IPv4Address(239, 1, 2, 3), rec.mcastAddr);
+    ASSERT_EQ(2u, rec.sources.size());
+    EXPECT_EQ(IPv4Address(10, 0, 0, 1), rec.sources[0]);
+    EXPECT_EQ(IPv4Address(10, 0, 0, 2), rec.sources[1]);
+
+    IGMPParser otherParser;
+    ASSERT_EQ(STATUS_OK, otherParser.Parse(msg, sizeof(msg)));
+    EXPECT_TRUE(igmpParser.IsEqual(otherParser));
+    rec.sources.clear();
+    EXPECT_FALSE(igmpParser.IsEqual(otherParser));
+}
+
+TEST(TestChecksum16, OddLengthAndChainedSeed)
+{
+    const uint8_t oddData[] = {0x01, 0x02, 0x03};
+    EXPECT_EQ(0xFBFDu, checksum16(0, oddData, sizeof(oddData)));
+
+    const uint8_t firstHalf[] = {0x01, 0x02, 0x03, 0x04};
+    const uint8_t secondHalf[] = {0x05};
+    const uint8_t allData[] = {0x01, 0x02, 0x03, 0x04, 0x05};
+
+    uint16_t firstChecksum = checksum16(0, firstHalf, sizeof(firstHalf));
+    uint16_t chainedChecksum =
+        checksum16(firstChecksum, secondHalf, sizeof(secondHalf));
+    EXPECT_EQ(checksum16(0, allData, sizeof(allData)), chainedChecksum);
+}
+
+TEST(TestPTPParsing, TruncatedFramesRejected)
+{
+    uint8_t msg[64];
+    PTPParser ptpParser;
+
+    memset(msg, 0, sizeof(msg));
+
+    EXPECT_EQ(STATUS_ERROR, ptpParser.Parse(msg, 0));
+    EXPECT_EQ(STATUS_ERROR, ptpParser.Parse(msg, 1));
+
+    msg[1] = 0x01; //PTPv1 needs a much longer header
+    EXPECT_EQ(STATUS_ERROR, ptpParser.Parse(msg, 39));
+
+    msg[1] = 0x02; //PTPv2
+    msg[3] = 44; //msgLen = 44
+    EXPECT_EQ(STATUS_ERROR, ptpParser.Parse(msg, 34));
+    EXPECT_EQ(STATUS_ERROR, ptpParser.Parse(msg, 43));
+    ASSERT_EQ(STATUS_OK, ptpParser.Parse(msg, 44));
+    EXPECT_TRUE(ptpParser.isValid);
+}
+
+TEST(TestBuild, RejectsCapacityOverrun)
+{
+    uint8_t out[64];
+    uint8_t unchanged[64];
+    memset(out, 0xAA, sizeof(out));
+    memcpy(unchanged, out, sizeof(out));
+
+    EthParser ethParser;
+    ethParser.isValid = true;
+    ethParser.ethType = ETH_TYPE_IPV4;
+    EXPECT_EQ(0u, ethParser.Build(out, 13, NULL, 0));
+    EXPECT_EQ(0, memcmp(out, unchanged, sizeof(out)));
+    EXPECT_EQ(14u, ethParser.Build(out, 14, NULL, 0));
+
+    memset(out, 0xAA, sizeof(out));
+    IPV4Parser ipParser;
+    ipParser.isValid = true;
+    EXPECT_EQ(0u, ipParser.Build(out, 19, NULL, 0));
+    EXPECT_EQ(0, memcmp(out, unchanged, sizeof(out)));
+    EXPECT_EQ(20u, ipParser.Build(out, 20, NULL, 0));
+
+    PktParser pktParser;
+    pktParser.Clear();
+    pktParser.ethHdr.isValid = true;
+    pktParser.ethHdr.ethType = ETH_TYPE_IPV4;
+    pktParser.ipHdr.isValid = true;
+    pktParser.udpHdr.isValid = true;
+
+    uint8_t payload[100];
+    memset(payload, 0, sizeof(payload));
+    pktParser.payloadLen = sizeof(payload);
+    EXPECT_EQ(0u, pktParser.Build(out, payload, sizeof(out)));
+    pktParser.payloadLen = 0;
+    EXPECT_EQ(42u, pktParser.Build(out, NULL, 42));
 }
 
 int main(int argc, char **argv)
@@ -212,11 +430,11 @@ int main(int argc, char **argv)
         struct stat sb;
 
         bool foundPath = false;
-        for(int i = 0; i < 3; i++)
+        for(size_t i = 0; i < sizeof(searchPaths)/sizeof(searchPaths[0]); i++)
         {
             if (stat(searchPaths[i], &sb) == 0 && (sb.st_mode & S_IFDIR))
             {
-                strcpy(g_pcapPath, searchPaths[i]);
+                snprintf(g_pcapPath, sizeof(g_pcapPath), "%s", searchPaths[i]);
                 foundPath = true;
                 break;
             }
@@ -234,7 +452,7 @@ int main(int argc, char **argv)
     }
     else
     {
-        strcpy(g_pcapPath, argv[1]);
+        snprintf(g_pcapPath, sizeof(g_pcapPath), "%s", argv[1]);
     }
 
     testing::InitGoogleTest(&argc, argv);

@@ -22,23 +22,28 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+/* AI-assisted: portions of this file were generated or modified with AI
+   assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
+   portions are licensed under the MIT License above. See AI_USAGE.md. */
+
 #include "checksum16.h"
 
 
-uint16_t checksum16(uint16_t oldchecksum, uint8_t *pBuffer, uint32_t len)
+uint16_t checksum16(uint16_t oldchecksum, const uint8_t *pBuffer, uint32_t len)
 {
     /* Compute Internet Checksum for "count" bytes
     *         beginning at location "addr".
     */
 
-   //Allows appending
-   uint32_t sum = 0;
-   uint8_t *pPtr = pBuffer;
+    //0 is a legal checksum, so always seed from the previous value. In
+    //one's complement arithmetic ~0 (0xffff) is the additive identity.
+    uint32_t sum = (uint16_t)~oldchecksum;
+    const uint8_t *pPtr = pBuffer;
 
-   if(oldchecksum != 0)
-   {
-       sum = ~oldchecksum;
-   }
+    if(pBuffer == NULL)
+    {
+        return oldchecksum;
+    }
 
     while( len > 1 )  
     {
@@ -47,6 +52,12 @@ uint16_t checksum16(uint16_t oldchecksum, uint8_t *pBuffer, uint32_t len)
         sum += (uint32_t)PACK_U16(pPtr[0],pPtr[1]);
         pPtr += 2;
         len -= 2;
+
+        //Fold periodically so a very long buffer cannot overflow the sum.
+        if((sum & 0xffff0000) != 0)
+        {
+            sum = (sum & 0xffff) + (sum >> 16);
+        }
     }
 
     /*  Add left-over byte, if any */

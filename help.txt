@@ -20,7 +20,7 @@ ctrl+home         scroll packet view to first line
 ctrl+end          scroll packet view to last line
 U                 Toggle mouse enable
 C                 clear data
-P                 pause screen updates
+p, P              pause screen updates
 L                 (re)load config file
 S                 save config file
 ctrl-C, q, Q      quit
@@ -45,4 +45,4 @@ M                 Sort list by destination MAC address   L2
 F                 Mark stream is favorite to stop ageout L2, L3, Raw
 
 The syntax for setting the PCAP filter on the IF page is described here:
-    https://www.tcpdump.org/manpages/pcap-filter.7.html"
+    https://www.tcpdump.org/manpages/pcap-filter.7.html

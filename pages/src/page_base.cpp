@@ -52,7 +52,7 @@ static uint32_t FillHdrColors(uint8_t *hdrColors, uint32_t hdrOffset,
 }
 
 
-PageBase::PageBase(WINDOW *pWin, uint32_t rows, uint32_t cols, Data & data, std::string title) :
+PageBase::PageBase(WINDOW *pWin, uint32_t rows, uint32_t cols, Data & data, const std::string &title) :
     m_pWin(pWin), m_pageRows(rows), m_pageCols(cols), m_data(data), m_title(title)
 {
 }

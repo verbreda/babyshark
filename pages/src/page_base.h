@@ -53,7 +53,7 @@ protected:
     
 public:
 
-    PageBase(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data, std::string title);
+    PageBase(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data, const std::string &title);
     virtual ~PageBase(){}
 
     uint32_t GetInputRow() { return m_pageRows-2; }
@@ -61,7 +61,7 @@ public:
 
     virtual void Resize(uint32_t rows, uint32_t cols);
 
-    std::string Title() { return m_title; }
+    const std::string & Title() const { return m_title; }
 
     virtual void DrawHeaders() {};
     virtual void DrawData() = 0;

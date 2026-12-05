@@ -59,7 +59,7 @@ class Data
     explicit Data(const std::string& configFilePath);
     ~Data();
 
-    std::string GetConfigFilePath() { return m_configFilePath; }
+    const std::string & GetConfigFilePath() const { return m_configFilePath; }
 
     void LoadInterfaces();
 

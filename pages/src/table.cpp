@@ -99,8 +99,6 @@ void TableDef::DrawHeaders(WINDOW *pWin)
         
         if(GetHeaderCount() == 2)
         {
-            uint32_t indent = (GetColumnWidth(colIdx) - GetColumnHeader2(colIdx).length())/2;
-
             mvwprintw(pWin, row+1, 
             GetColumnStartPos(colIdx)+indent, 
             "%s", 

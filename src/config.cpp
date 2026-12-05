@@ -86,7 +86,7 @@ ConfigData::ConfigData()
     m_selectedThemeIndex = 0;
 }
 
-Status_t ConfigData::LoadFromXmlFile(std::string filePath)
+Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
 {
     XMLDocument doc;
     if(doc.LoadFile(filePath.c_str()) == 0)
@@ -317,7 +317,7 @@ Status_t ConfigData::LoadFromXmlFile(std::string filePath)
     }
 }
 
-Status_t ConfigData::SaveToXmlFile(std::string filePath)
+Status_t ConfigData::SaveToXmlFile(const std::string &filePath)
 {
     XMLDocument doc;
 

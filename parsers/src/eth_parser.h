@@ -77,7 +77,7 @@ typedef enum EthType_e
 } EthType_t;
 
 
-struct EthParser: public Parser
+struct EthParser
 {
     MACAddress dstMac;
     MACAddress srcMac;
@@ -99,7 +99,7 @@ struct EthParser: public Parser
         Clear();
     }
 
-    void Clear(void)  override
+    void Clear(void)
     {
         dstMac.Zero();
         srcMac.Zero();
@@ -135,14 +135,14 @@ struct EthParser: public Parser
     }
 
     Status_t Parse(const uint8_t * const pRawPacket,
-        uint32_t packetLenBytes, const uint8_t **pPayload, uint32_t *pPayloadLen) override;
+        uint32_t packetLenBytes, const uint8_t **pPayload, uint32_t *pPayloadLen);
 
 
     uint32_t Build(
         uint8_t *pPacket, uint32_t packetMaxLen,
         uint8_t *pPayload, uint32_t payloadLenBytes);
 
-    std::string ToString(void)  override;
+    std::string ToString(void);
 
     std::string GetTypeStr(void);
 };

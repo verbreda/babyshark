@@ -1,4 +1,5 @@
 /*
+
 The MIT License (MIT)
 
 Copyright (c) 2023 David Verbree
@@ -44,12 +45,12 @@ class Themes
     public:
     Themes();
 
-    uint32_t NameToIndex(std::string name);
+    uint32_t NameToIndex(const std::string &name);
     Theme & GetByIndex(uint32_t idx);
-    Theme & GetByName(std::string name);
+    Theme & GetByName(const std::string &name);
     uint32_t GetCount();
 
-    void AddOrReplace(Theme theme);
+    void AddOrReplace(const Theme &theme);
 
 };
 

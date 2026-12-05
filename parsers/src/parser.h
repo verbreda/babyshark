@@ -38,32 +38,5 @@ SOFTWARE.
      ((uint64_t)(offset) <= (uint64_t)(bufLen)) && \
      ((uint64_t)(n) <= (uint64_t)(bufLen) - (uint64_t)(offset)))
 
-struct Parser
-{
-    virtual void Clear(void) = 0;
-    
-    // Default implementations reject everything. Parameter names are omitted
-    // so derived classes are not forced to mirror this interface's names.
-    virtual Status_t Parse(const uint8_t * const,
-        uint32_t, const uint8_t **, uint32_t *)
-    {
-        return STATUS_ERROR;
-    }
-
-    virtual Status_t Parse(const uint8_t * const,
-        uint32_t)
-    {
-        return STATUS_ERROR;
-    }
-
-    
-    virtual uint32_t Build(uint8_t *, uint32_t,
-        uint8_t *, uint32_t)
-    {
-        return 0;
-    }
-
-    virtual std::string ToString(void) = 0;
-};
 
 #endif

@@ -32,6 +32,7 @@ SOFTWARE.
 #include <sstream>
 #include <iomanip>
 #include <string>
+#include <type_traits>
 
 
 inline std::string BufferToHexStr(uint8_t * pBuf, uint32_t len)
@@ -108,6 +109,11 @@ PTPParser::PTPParser()
 void PTPParser::Clear(void)
 {
     //Zero both unions so that fields from a previous message cannot leak.
+    //PTPParser is a plain-old-data aggregate, so zeroing the whole object is
+    //well defined. The assertion guards against a future non-trivial member
+    //being added, which would make memset(this, ...) undefined behaviour.
+    static_assert(std::is_trivially_copyable<PTPParser>::value,
+        "PTPParser must stay trivially copyable for memset-based Clear()");
     memset(this, 0, sizeof(PTPParser));
     isValid = false;
 }

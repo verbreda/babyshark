@@ -29,6 +29,7 @@ SOFTWARE.
 #include "page_base.h"
 #include "data.h"
 #include <string>
+#include <vector>
 #include <unistd.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -60,14 +61,16 @@ PageBase::PageBase(WINDOW *pWin, uint32_t rows, uint32_t cols, Data & data, cons
 
 void PageBase::ErrorMsg(const char *fmt, ...)
 {
-    char buf[m_pageCols+1];
+    //Heap-allocated so the buffer size follows the current page width without
+    //relying on a non-standard variable-length array.
+    std::vector<char> buf((size_t)m_pageCols + 1);
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
+    vsnprintf(buf.data(), buf.size(), fmt, args);
     va_end(args);
 
     int height = std::min(5, LINES);
-    int width = std::min((int)strlen(buf) + 4, COLS);
+    int width = std::min((int)strlen(buf.data()) + 4, COLS);
 
     if((height < 4) || (width < 4))
     {
@@ -84,7 +87,7 @@ void PageBase::ErrorMsg(const char *fmt, ...)
     }
     setbackground(pTmpWin, COLOR_WHITE, COLOR_RED);
     box(pTmpWin, 0 , 0);
-    mvwprintw(pTmpWin, 2, 2, "%s", buf);
+    mvwprintw(pTmpWin, 2, 2, "%s", buf.data());
 
     wrefresh(pTmpWin);
     sleep(2);
@@ -93,14 +96,14 @@ void PageBase::ErrorMsg(const char *fmt, ...)
 
 void PageBase::NoticeMsg(const char *fmt, ...)
 {
-    char buf[m_pageCols+1];
+    std::vector<char> buf((size_t)m_pageCols + 1);
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
+    vsnprintf(buf.data(), buf.size(), fmt, args);
     va_end(args);
 
     int height = std::min(5, LINES);
-    int width = std::min((int)strlen(buf) + 4, COLS);
+    int width = std::min((int)strlen(buf.data()) + 4, COLS);
 
     if((height < 4) || (width < 4))
     {
@@ -117,7 +120,7 @@ void PageBase::NoticeMsg(const char *fmt, ...)
     }
     setbackground(pTmpWin, COLOR_BLACK, COLOR_WHITE);
     box(pTmpWin, 0 , 0);
-    mvwprintw(pTmpWin, 2, 2, "%s", buf);
+    mvwprintw(pTmpWin, 2, 2, "%s", buf.data());
 
     wrefresh(pTmpWin);
     sleep(2);

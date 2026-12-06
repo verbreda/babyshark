@@ -65,7 +65,7 @@ class MACAddress
     void FromByteArray(const uint8_t * const pArray);
 
     MACAddress(const MACAddress& other) = default;
-    void operator=(const MACAddress& other);
+    MACAddress& operator=(const MACAddress& other);
 
     bool operator==(const MACAddress& other) const;
 

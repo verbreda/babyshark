@@ -113,7 +113,7 @@ Status_t IPv6Address::FromString(const char * const str)
         return STATUS_ERROR;
     }
 
-    uint8_t addrTmp[IPV6_ADDRESS_SIZE];
+    uint8_t addrTmp[IPV6_ADDRESS_SIZE] = {0};
 
     // Standard notation, including "::" compression and IPv4-embedded forms.
     if(inet_pton(AF_INET6, str, addrTmp) == 1)
@@ -123,10 +123,15 @@ Status_t IPv6Address::FromString(const char * const str)
     }
 
     // Legacy saved configurations used four hex digits per 16-bit group.
+    // The format covers all eight groups (16 bytes); every byte must be
+    // written or the copied address would contain uninitialized data.
     int consumed = -1;
-    if((8 == sscanf(str, IPV6_FORMAT "%n",
+    if((16 == sscanf(str, IPV6_FORMAT "%n",
         &addrTmp[0], &addrTmp[1], &addrTmp[2], &addrTmp[3],
-        &addrTmp[4], &addrTmp[5], &addrTmp[6], &addrTmp[7], &consumed)) &&
+        &addrTmp[4], &addrTmp[5], &addrTmp[6], &addrTmp[7],
+        &addrTmp[8], &addrTmp[9], &addrTmp[10], &addrTmp[11],
+        &addrTmp[12], &addrTmp[13], &addrTmp[14], &addrTmp[15],
+        &consumed)) &&
         (consumed == (int)strlen(str)))
     {
         memcpy(ipAddr, addrTmp, IPV6_ADDRESS_SIZE);
@@ -156,14 +161,19 @@ void IPv6Address::ToByteArray(uint8_t * const pArray) const
     memcpy(pArray, ipAddr, IPV6_ADDRESS_SIZE);
 }
 
-void IPv6Address::operator=(const IPv6Address& other) 
-{ 
-    memcpy(ipAddr, other.ipAddr, IPV6_ADDRESS_SIZE);
+IPv6Address& IPv6Address::operator=(const IPv6Address& other)
+{
+    if(this != &other)
+    {
+        memcpy(ipAddr, other.ipAddr, IPV6_ADDRESS_SIZE);
+    }
+    return *this;
 }
 
-void IPv6Address::operator=(uint32_t val) 
-{ 
+IPv6Address& IPv6Address::operator=(uint32_t val)
+{
     FromUint32(val);
+    return *this;
 }
 
 bool IPv6Address::operator==(const IPv6Address& other) const

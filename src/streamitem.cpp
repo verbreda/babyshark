@@ -71,6 +71,13 @@ int StreamItem::Compare(StreamSort sortType, StreamItem &other)
     uint16_t thisport = 0xffff;
     uint16_t otherport = 0xffff;
 
+    //A self-comparison would make std::lock() try to lock the same mutex
+    //twice (undefined behaviour); report equality instead.
+    if(this == &other)
+    {
+        return 0;
+    }
+
     // Both parsed packets are read while sorting; protect them together so
     // capture thread updates cannot race with the comparator.
     std::unique_lock<std::mutex> lockThis(m_mutex, std::defer_lock);

@@ -201,6 +201,9 @@ std::string EthTypeToStr(uint16_t ethType)
         case ETH_TYPE_PTP:
         ss << "PTP";
         break;
+        case ETH_TYPE_LLDP:
+        ss << "LLDP";
+        break;
         case ETH_TYPE_MACSEC:
         ss << "MACSec";
         break;
@@ -252,6 +255,12 @@ std::string EthParser::ToString(void)
 
 std::string EthParser::GetTypeStr(void)
 {
+    // LLDP shares the 01:80:C2:00:00:0E multicast MAC with PTPv2, so the
+    // EtherType must be checked before the destination MAC.
+    if(ethType == ETH_TYPE_LLDP)
+    {
+        return "LLDP";
+    }
     if((dstMac == MACAddress("01:80:c2:00:00:00")) ||
     (dstMac == MACAddress("01:80:c2:00:00:08")))
     {
@@ -275,3 +284,4 @@ std::string EthParser::GetTypeStr(void)
         return EthTypeToStr(ethType);
     }
 }
+

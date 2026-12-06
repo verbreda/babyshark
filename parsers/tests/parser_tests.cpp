@@ -29,6 +29,9 @@ SOFTWARE.
 #include "ptp_parser.h"
 #include <gtest/gtest.h>
 #include "pkt_parser.h"
+#include "icmp_parser.h"
+#include "icmpv6_parser.h"
+#include "lldp_parser.h"
 #include "checksum16.h"
 #include <pcap/pcap.h>
 #include <string>
@@ -508,6 +511,161 @@ TEST(TestBuild, FrameTypeSelection)
     EXPECT_TRUE(pktParser.udpHdr.isValid);
     pktParser.PayloadLenToPktLen();
     EXPECT_TRUE(pktParser.Build(out, payload, sizeof(out)) > 14u + 20u + sizeof(payload));
+}
+
+TEST(TestICMPParsing, EchoRequestAndErrorPaths)
+{
+    uint8_t msg[8];
+    ICMPParser icmpParser;
+
+    memset(msg, 0, sizeof(msg));
+    msg[0] = ICMP_TYPE_ECHO_REQUEST;
+    msg[4] = 0x12; msg[5] = 0x34; //id
+    msg[6] = 0x00; msg[7] = 0x01; //seq
+    uint16_t csum = checksum16(0, msg, sizeof(msg));
+    msg[2] = UNPACK_U16(csum, 0);
+    msg[3] = UNPACK_U16(csum, 1);
+
+    ASSERT_EQ(STATUS_OK, icmpParser.Parse(msg, sizeof(msg)));
+    EXPECT_TRUE(icmpParser.isValid);
+    EXPECT_EQ(ICMP_TYPE_ECHO_REQUEST, icmpParser.type);
+    EXPECT_TRUE(icmpParser.hasIdSeq);
+    EXPECT_EQ(0x1234u, icmpParser.id);
+    EXPECT_EQ(0x0001u, icmpParser.seq);
+
+    //Truncated header.
+    EXPECT_EQ(STATUS_ERROR, icmpParser.Parse(msg, ICMP_HDR_MIN_LEN_B - 1));
+
+    //Corrupted checksum.
+    msg[7] = 0x02;
+    EXPECT_EQ(STATUS_ERROR, icmpParser.Parse(msg, sizeof(msg)));
+}
+
+TEST(TestICMPParsing, DestUnreachableEmbedsIPv4Header)
+{
+    uint8_t msg[ICMP_HDR_MIN_LEN_B + 20];
+    ICMPParser icmpParser;
+    memset(msg, 0, sizeof(msg));
+
+    msg[0] = ICMP_TYPE_DEST_UNREACHABLE;
+    msg[1] = 1;
+
+    uint8_t *ip = &msg[ICMP_HDR_MIN_LEN_B];
+    ip[0] = 0x45;
+    ip[8] = 64;
+    ip[9] = IP_PROTOCOL_UDP;
+    ip[12] = 10; ip[15] = 1;
+    ip[16] = 10; ip[19] = 2;
+
+    uint16_t csum = checksum16(0, msg, sizeof(msg));
+    msg[2] = UNPACK_U16(csum, 0);
+    msg[3] = UNPACK_U16(csum, 1);
+
+    ASSERT_EQ(STATUS_OK, icmpParser.Parse(msg, sizeof(msg)));
+    EXPECT_TRUE(icmpParser.hasEmbedded);
+    EXPECT_EQ((uint8_t)IP_PROTOCOL_UDP, icmpParser.embeddedProtocol);
+    EXPECT_EQ(IPv4Address(10, 0, 0, 1), icmpParser.embeddedSrc);
+    EXPECT_EQ(IPv4Address(10, 0, 0, 2), icmpParser.embeddedDst);
+}
+
+TEST(TestICMPv6Parsing, EchoRequestChecksumAndNeighborSolicitation)
+{
+    uint8_t srcBytes[IPV6_ADDRESS_SIZE] = {0};
+    uint8_t dstBytes[IPV6_ADDRESS_SIZE] = {0};
+    IPv6Address src, dst;
+    srcBytes[0] = 0xfe; srcBytes[1] = 0x80; srcBytes[15] = 0x01;
+    dstBytes[0] = 0xfe; dstBytes[1] = 0x80; dstBytes[15] = 0x02;
+    src.FromByteArray(srcBytes);
+    dst.FromByteArray(dstBytes);
+
+    uint8_t msg[8];
+    ICMPv6Parser icmpv6Parser;
+    memset(msg, 0, sizeof(msg));
+    msg[0] = ICMPV6_TYPE_ECHO_REQUEST;
+    msg[5] = 0x01; //id
+    msg[7] = 0x02; //seq
+
+    uint8_t pseudo[40];
+    src.ToByteArray(&pseudo[0]);
+    dst.ToByteArray(&pseudo[16]);
+    UNPACK_U32_ARR(pseudo, 32, sizeof(msg));
+    pseudo[36] = 0; pseudo[37] = 0; pseudo[38] = 0;
+    pseudo[39] = IP_PROTOCOL_ICMPV6;
+    uint16_t sum = checksum16(0, pseudo, sizeof(pseudo));
+    sum = checksum16(sum, msg, sizeof(msg));
+    msg[2] = UNPACK_U16(sum, 0);
+    msg[3] = UNPACK_U16(sum, 1);
+
+    ASSERT_EQ(STATUS_OK, icmpv6Parser.Parse(msg, sizeof(msg), src, dst));
+    EXPECT_TRUE(icmpv6Parser.isValid);
+    EXPECT_TRUE(icmpv6Parser.hasIdSeq);
+    EXPECT_EQ(1u, icmpv6Parser.id);
+    EXPECT_EQ(2u, icmpv6Parser.seq);
+
+    //Corrupted checksum.
+    msg[7] = 0x03;
+    EXPECT_EQ(STATUS_ERROR, icmpv6Parser.Parse(msg, sizeof(msg), src, dst));
+
+    //Neighbor Solicitation carries a 16-byte target address.
+    uint8_t ns[8 + IPV6_ADDRESS_SIZE];
+    memset(ns, 0, sizeof(ns));
+    ns[0] = ICMPV6_TYPE_NEIGHBOR_SOLICITATION;
+    memcpy(&ns[8], dstBytes, IPV6_ADDRESS_SIZE);
+    //The pseudo-header length must match the NS message length.
+    UNPACK_U32_ARR(pseudo, 32, sizeof(ns));
+    uint16_t nsSum = checksum16(0, pseudo, sizeof(pseudo));
+    nsSum = checksum16(nsSum, ns, sizeof(ns));
+    ns[2] = UNPACK_U16(nsSum, 0);
+    ns[3] = UNPACK_U16(nsSum, 1);
+
+    ASSERT_EQ(STATUS_OK, icmpv6Parser.Parse(ns, sizeof(ns), src, dst));
+    EXPECT_TRUE(icmpv6Parser.hasTarget);
+    EXPECT_EQ(dst, icmpv6Parser.target);
+}
+
+TEST(TestLLDPParsing, MinimalLldpduAndMissingEndTlv)
+{
+    uint8_t msg[64];
+    LLDPParser lldpParser;
+    uint32_t off = 0;
+
+    //Chassis ID TLV: subtype 4 (MAC) + 6 address bytes.
+    msg[off++] = (uint8_t)(LLDP_TLV_CHASSIS_ID << 1);
+    msg[off++] = 7;
+    msg[off++] = 4;
+    for(uint8_t i = 0; i < 6; i++)
+    {
+        msg[off++] = (uint8_t)(0x10 + i);
+    }
+
+    //Port ID TLV: subtype 5 (interface name) + "eth0".
+    msg[off++] = (uint8_t)(LLDP_TLV_PORT_ID << 1);
+    msg[off++] = 5;
+    msg[off++] = 5;
+    memcpy(&msg[off], "eth0", 4);
+    off += 4;
+
+    //TTL TLV.
+    msg[off++] = (uint8_t)(LLDP_TLV_TTL << 1);
+    msg[off++] = 2;
+    msg[off++] = 0;
+    msg[off++] = 120;
+
+    //End of LLDPDU TLV.
+    msg[off++] = 0;
+    msg[off++] = 0;
+
+    ASSERT_EQ(STATUS_OK, lldpParser.Parse(msg, off));
+    EXPECT_TRUE(lldpParser.isValid);
+    EXPECT_EQ(4u, lldpParser.chassisIdSubtype);
+    ASSERT_EQ(6u, lldpParser.chassisId.size());
+    EXPECT_EQ(5u, lldpParser.portIdSubtype);
+    EXPECT_EQ(120u, lldpParser.ttlS);
+    EXPECT_EQ(std::string("eth0"),
+        LLDPIdToString(lldpParser.portIdSubtype, lldpParser.portId));
+
+    //A frame without the End TLV is rejected.
+    EXPECT_EQ(STATUS_ERROR, lldpParser.Parse(msg, off - 2));
 }
 
 int main(int argc, char **argv)

@@ -64,9 +64,9 @@ class IPv4Address
     void ToByteArray(uint8_t * const pArray) const;
 
     IPv4Address(const IPv4Address& other) = default;
-    void operator=(const IPv4Address& other);
+    IPv4Address& operator=(const IPv4Address& other);
 
-    void operator=(uint32_t val) ;
+    IPv4Address& operator=(uint32_t val);
 
     bool operator==(const IPv4Address& other) const;
 

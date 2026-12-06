@@ -90,7 +90,9 @@ void TableDef::DrawHeaders(WINDOW *pWin)
 
     for(uint32_t colIdx = 0; colIdx < GetColumnCount(); colIdx++)
     {
-        uint32_t indent = (GetColumnWidth(colIdx) - GetColumnHeader1(colIdx).length())/2;
+        uint32_t width = GetColumnWidth(colIdx);
+        size_t hdrLen = GetColumnHeader1(colIdx).length();
+        uint32_t indent = (width > hdrLen) ? (uint32_t)((width - hdrLen)/2) : 0;
 
         mvwprintw(pWin, row, 
             GetColumnStartPos(colIdx)+indent, 
@@ -178,7 +180,9 @@ void TableDef::DrawEntry(WINDOW *pWin, uint32_t entryIdx, uint32_t row)
             }
             else
             {
-                uint32_t leftPad = (GetColumnWidth(colIdx) - str.size())/2;
+                uint32_t width = GetColumnWidth(colIdx);
+                uint32_t leftPad = (width > str.size()) ?
+                    (uint32_t)((width - str.size())/2) : 0;
                 mvwprintw(pWin, row, GetColumnStartPos(colIdx)+leftPad, "%-s", 
                     str.c_str());
             }

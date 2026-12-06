@@ -40,6 +40,9 @@ SOFTWARE.
 #include "arp_parser.h"
 #include "igmp_parser.h"
 #include "ptp_parser.h"
+#include "icmp_parser.h"
+#include "icmpv6_parser.h"
+#include "lldp_parser.h"
 #include <algorithm>
 
 typedef enum FrameType_e
@@ -68,6 +71,9 @@ struct PktParser
     ARPParser arpHdr;
     IGMPParser igmpHdr;
     PTPParser ptpHdr;
+    ICMPParser icmpHdr;
+    ICMPv6Parser icmpv6Hdr;
+    LLDPParser lldpHdr;
 
     uint8_t lastPacket[ETH_MAX_PKT_LEN_B];
     const uint8_t * pPayload;
@@ -270,6 +276,9 @@ struct PktParser
         arpHdr.Clear();
         igmpHdr.Clear();
         ptpHdr.Clear();
+        icmpHdr.Clear();
+        icmpv6Hdr.Clear();
+        lldpHdr.Clear();
         portId = 0;
         payloadLen = 0;
         pktLenB = 0;
@@ -387,6 +396,42 @@ struct PktParser
             }
         }
         else if(other.ptpHdr.isValid)
+        {
+            return false;
+        }
+
+        if(icmpHdr.isValid)
+        {
+            if(!icmpHdr.IsEqual(other.icmpHdr))
+            {
+                return false;
+            }
+        }
+        else if(other.icmpHdr.isValid)
+        {
+            return false;
+        }
+
+        if(icmpv6Hdr.isValid)
+        {
+            if(!icmpv6Hdr.IsEqual(other.icmpv6Hdr))
+            {
+                return false;
+            }
+        }
+        else if(other.icmpv6Hdr.isValid)
+        {
+            return false;
+        }
+
+        if(lldpHdr.isValid)
+        {
+            if(!lldpHdr.IsEqual(other.lldpHdr))
+            {
+                return false;
+            }
+        }
+        else if(other.lldpHdr.isValid)
         {
             return false;
         }

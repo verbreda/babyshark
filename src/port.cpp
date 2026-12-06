@@ -53,7 +53,11 @@ PortPCAP::PortPCAP(uint32_t _id, const char * _name, MACAddress _mac, IPv4Addres
     m_rxCallback = NULL;
     m_txCallback = NULL;
     m_pRef = NULL;
-    strcpy(ifName, _name);
+    ifName[0] = '\0';
+    if(_name != NULL)
+    {
+        snprintf(ifName, sizeof(ifName), "%s", _name);
+    }
     m_pcap = NULL;
     m_filterStr[0] = 0;
     m_pcap_errbuf[0] = 0;
@@ -213,6 +217,11 @@ Status_t PortPCAP::SetCaptureFilter(const char * filter)
         return STATUS_ERROR;
     }
 
+    // An empty filter removes any installed capture filter: libpcap compiles
+    // "" to a single-instruction accept-all program, so the port goes back to
+    // capturing every packet. The stored string is blanked below so a later
+    // PortOpen() installs nothing.
+    //
     // m_pcapNet is only meaningful after a successful PortOpen(). Compile
     // against the link type directly so no extra live handle (and no extra
     // privilege/device open) is needed just to validate a filter string.

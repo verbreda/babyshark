@@ -415,34 +415,38 @@ void PagePkts::DrawData()
     {
         if(selectedIdx < GetConfig().PacketDefs.size())
         {
-            PktDef &pkt = GetConfig().PacketDefs.at(selectedIdx);
-       
-            m_pktDataRows = pkt.def.pktLenB/16;
+            //Preview on a local copy so that drawing never mutates the
+            //stored packet definition.
+            PktParser preview = GetConfig().PacketDefs.at(selectedIdx).def;
 
-            uint32_t overheadB = MIN(pkt.def.GetPktOverhead(), (uint32_t)ETH_MAX_PKT_LEN_B);
-            if(pkt.def.pktLenB < overheadB)
+            uint32_t overheadB = MIN(preview.GetPktOverhead(),
+                (uint32_t)ETH_MAX_PKT_LEN_B);
+            if(preview.pktLenB < overheadB)
             {
-                pkt.def.pktLenB = overheadB;
+                preview.pktLenB = overheadB;
             }
-            if(pkt.def.pktLenB > ETH_MAX_PKT_LEN_B)
+            if(preview.pktLenB > ETH_MAX_PKT_LEN_B)
             {
-                pkt.def.pktLenB = ETH_MAX_PKT_LEN_B;
+                preview.pktLenB = ETH_MAX_PKT_LEN_B;
             }
-            pkt.def.payloadLen = pkt.def.pktLenB - overheadB;
+            preview.payloadLen = preview.pktLenB - overheadB;
+
+            //Round up: the hex view also prints a final partial row.
+            m_pktDataRows = (preview.pktLenB + 15)/16;
 
             static uint32_t seqNo = 0;
             uint8_t payload[ETH_MAX_PKT_LEN_B];
             UNPACK_U32_ARR(payload, 0, seqNo);
 
-            for(uint32_t i = 4; (i < sizeof(payload)) && (i < pkt.def.payloadLen); i++)
+            for(uint32_t i = 4; (i < sizeof(payload)) && (i < preview.payloadLen); i++)
             {
                 payload[i] = (uint8_t)(seqNo+i)%255;
             }
-            uint32_t builtLen = pkt.def.Build(pkt.def.lastPacket, payload);
+            uint32_t builtLen = preview.Build(preview.lastPacket, payload);
 
             if(builtLen > 0)
             {
-                DrawPacketHexView(pkt.def, PKT_VIEW_START, PAGE_PKTS_COL_HEX_START,
+                DrawPacketHexView(preview, PKT_VIEW_START, PAGE_PKTS_COL_HEX_START,
                     PKT_VIEW_ROWS,
                     m_pageCols - PAGE_PKTS_COL_HEX_START,
                     m_hexViewRowStartOffset, false);

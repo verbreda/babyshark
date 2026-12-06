@@ -302,15 +302,11 @@ bool PageIfaces::OnKeyPress(int ch)
                 {
                     ErrorMsg("ERROR: invalid filter.");                   
                 }
-                if(GetData().Ports.at(selectedPort)->isActive)
+                else if(GetData().Ports.at(selectedPort)->isActive)
                 {
                     GetData().Ports.at(selectedPort)->PortClose();
                     GetData().Ports.at(selectedPort)->PortOpen();
                 }
-            }
-            else
-            {
-                ErrorMsg("ERROR: invalid filter.");
             }
         }
         else

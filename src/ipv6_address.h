@@ -32,9 +32,12 @@ SOFTWARE.
 #define IPV6_ADDRESS_SIZE 16
 #define IPV6_MAX_STR_LEN 46 //includes null, longest RFC 5952 text form
 
-#define IPV6_FORMAT "%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx"
+#define IPV6_FORMAT "%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx:" \
+    "%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx:%02hhx%02hhx"
 #define IPV6_VARS(var)  (var)[0],(var)[1],(var)[2],(var)[3], \
-    (var)[4],(var)[5],(var)[6],(var)[7]
+    (var)[4],(var)[5],(var)[6],(var)[7], \
+    (var)[8],(var)[9],(var)[10],(var)[11], \
+    (var)[12],(var)[13],(var)[14],(var)[15]
 
 
 
@@ -67,9 +70,9 @@ class IPv6Address
     void ToByteArray(uint8_t * const pArray) const;
 
     IPv6Address(const IPv6Address& other) = default;
-    void operator=(const IPv6Address& other);
+    IPv6Address& operator=(const IPv6Address& other);
 
-    void operator=(uint32_t val) ;
+    IPv6Address& operator=(uint32_t val);
 
     bool operator==(const IPv6Address& other) const;
 

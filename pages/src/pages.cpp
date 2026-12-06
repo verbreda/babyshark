@@ -296,7 +296,7 @@ void Pages::DrawStatusBar()
     wprintw(m_pWin, " cnt: ");
 
     //SetThemeColor(THEME_COLOR_MENU_SELECTED_FG, THEME_COLOR_MENU_SELECTED_BG);
-    wprintw(m_pWin,  "%7lu", m_data.Stats.TotalPkts());
+    wprintw(m_pWin,  "%7" PRIu64, m_data.Stats.TotalPkts());
 
     //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
     wprintw(m_pWin,  " Mbps: ");
@@ -324,7 +324,7 @@ void Pages::DrawStatusBar()
     wprintw(m_pWin, " cnt: ");
 
     //SetThemeColor(THEME_COLOR_MENU_SELECTED_FG, THEME_COLOR_MENU_SELECTED_BG);
-    wprintw(m_pWin, "%7lu", m_data.TxStats.TotalPkts());
+    wprintw(m_pWin, "%7" PRIu64, m_data.TxStats.TotalPkts());
 
     //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
     wprintw(m_pWin,  " Mbps: ");
@@ -353,7 +353,12 @@ void Pages::DrawStatusBar()
             GetConfig().GetThemeColor(THEME_COLOR_PRIMARY_BG));
             wattron(m_pWin, A_BLINK);
         const char str[] = " Screen updates paused ";
-        mvwprintw(m_pWin, GetInputRow(), m_pageCols/2-strlen(str)/2, "%s", str);
+        int pauseX = (int)(m_pageCols/2) - (int)strlen(str)/2;
+        if(pauseX < 0)
+        {
+            pauseX = 0;
+        }
+        mvwprintw(m_pWin, GetInputRow(), pauseX, "%s", str);
     }
 
 
@@ -396,7 +401,8 @@ void Pages::DrawModeBar()
             SetThemeColor(THEME_COLOR_MENU_FG, THEME_COLOR_MENU_BG);
         }
 
-        uint32_t pad = (8 - m_pages[m]->Title().size())/2;
+        size_t titleLen = m_pages[m]->Title().size();
+        uint32_t pad = (titleLen < 8) ? (uint32_t)((8 - titleLen)/2) : 0;
         mvwprintw(m_pWin, row, col, " %*s%*s", pad, m_pages[m]->Title().c_str(), pad, " ");
 
         col+=6;

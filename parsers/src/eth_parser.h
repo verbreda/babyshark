@@ -67,6 +67,7 @@ typedef enum EthType_e
     ETH_TYPE_RARP     = 0x8035,
     ETH_TYPE_VLAN     = 0x8100,
     ETH_TYPE_IPV6     = 0x86DD,
+    ETH_TYPE_LLDP     = 0x88CC,
     ETH_TYPE_MACSEC   = 0x88E5,
     ETH_TYPE_EAPOL    = 0x888E,
     ETH_TYPE_STAG     = 0x88A8,
@@ -151,3 +152,4 @@ struct EthParser
 std::string EthTypeToStr(uint16_t ethType);
 
 #endif
+

@@ -61,6 +61,15 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
             if(STATUS_OK == ipHdr.Parse(this->pPayload, this->payloadLen,
                 &this->pPayload, &this->payloadLen))
             {
+                //A non-first fragment carries only payload bytes; there is no
+                //UDP/TCP/IGMP header to decode. Treat it like a raw payload
+                //instead of misreading the data as a transport header.
+                if(this->ipHdr.fragmentOffset != 0)
+                {
+                    isIPv4RawPayload = true;
+                    return STATUS_OK;
+                }
+
                 if(this->ipHdr.protocol == IP_PROTOCOL_UDP)
                 {
                     if(STATUS_OK == udpHdr.Parse(this->pPayload,
@@ -89,6 +98,10 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
                 else if(this->ipHdr.protocol == IP_PROTOCOL_IGMP)
                 {
                     return igmpHdr.Parse(this->pPayload, this->payloadLen);
+                }
+                else if(this->ipHdr.protocol == IP_PROTOCOL_ICMP)
+                {
+                    return icmpHdr.Parse(this->pPayload, this->payloadLen);
                 }
                 else
                 {
@@ -127,6 +140,11 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
                     return tcpHdr.Parse(this->pPayload, this->payloadLen, 
                         &this->pPayload, &this->payloadLen);
                 }
+                else if(this->ipv6Hdr.protocol == IP_PROTOCOL_ICMPV6)
+                {
+                    return icmpv6Hdr.Parse(this->pPayload, this->payloadLen,
+                        this->ipv6Hdr.srcAddress, this->ipv6Hdr.dstAddress);
+                }
                 else
                 {
                     return STATUS_OK;
@@ -144,6 +162,10 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
         else if(this->ethHdr.ethType == ETH_TYPE_PTP)
         {
             return ptpHdr.Parse(this->pPayload, this->payloadLen);
+        }
+        else if(this->ethHdr.ethType == ETH_TYPE_LLDP)
+        {
+            return lldpHdr.Parse(this->pPayload, this->payloadLen);
         }
         return STATUS_OK;
     }
@@ -167,6 +189,9 @@ void PktParser::CopyFrom(const PktParser &other)
     arpHdr = other.arpHdr;
     igmpHdr = other.igmpHdr;
     ptpHdr = other.ptpHdr;
+    icmpHdr = other.icmpHdr;
+    icmpv6Hdr = other.icmpv6Hdr;
+    lldpHdr = other.lldpHdr;
     payloadLen = other.payloadLen;
 
     memcpy(lastPacket, other.lastPacket, ETH_MAX_PKT_LEN_B);
@@ -202,6 +227,9 @@ void PktParser::SetEthernetLengthMode(bool enabled)
         arpHdr.isValid = false;
         igmpHdr.isValid = false;
         ptpHdr.isValid = false;
+        icmpHdr.isValid = false;
+        icmpv6Hdr.isValid = false;
+        lldpHdr.isValid = false;
         SyncEthernetLength();
     }
     else
@@ -230,6 +258,9 @@ void PktParser::SetIPv4RawPayloadMode(bool enabled)
         arpHdr.isValid = false;
         igmpHdr.isValid = false;
         ptpHdr.isValid = false;
+        icmpHdr.isValid = false;
+        icmpv6Hdr.isValid = false;
+        lldpHdr.isValid = false;
 
         if((ipHdr.protocol == IP_PROTOCOL_UDP) ||
             (ipHdr.protocol == IP_PROTOCOL_TCP))
@@ -272,6 +303,9 @@ void PktParser::SetFrameType(FrameType_t type)
             arpHdr.isValid = false;
             igmpHdr.isValid = false;
             ptpHdr.isValid = false;
+            icmpHdr.isValid = false;
+            icmpv6Hdr.isValid = false;
+            lldpHdr.isValid = false;
             break;
 
         default:
@@ -302,7 +336,8 @@ uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
     }
 
     bool otherProtocolValid = ipv6Hdr.isValid || tcpHdr.isValid ||
-        arpHdr.isValid || igmpHdr.isValid || ptpHdr.isValid;
+        arpHdr.isValid || igmpHdr.isValid || ptpHdr.isValid ||
+        icmpHdr.isValid || icmpv6Hdr.isValid || lldpHdr.isValid;
 
     if(ethHdr.isValid && isEthernetLength)
     {
@@ -481,6 +516,18 @@ std::string PktParser::ToString(void)
     if(ptpHdr.isValid)
     {
         str += ptpHdr.ToString();
+    }
+    if(icmpHdr.isValid)
+    {
+        str += icmpHdr.ToString();
+    }
+    if(icmpv6Hdr.isValid)
+    {
+        str += icmpv6Hdr.ToString();
+    }
+    if(lldpHdr.isValid)
+    {
+        str += lldpHdr.ToString();
     }
 
 

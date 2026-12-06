@@ -127,9 +127,13 @@ void MACAddress::ToByteArray(uint8_t * const pArray) const
     memcpy(pArray, m_macAddr, MAC_ADDRESS_SIZE);
 }
 
-void MACAddress::operator=(const MACAddress& other)
+MACAddress& MACAddress::operator=(const MACAddress& other)
 {
-    memcpy(m_macAddr, other.m_macAddr, MAC_ADDRESS_SIZE);
+    if(this != &other)
+    {
+        memcpy(m_macAddr, other.m_macAddr, MAC_ADDRESS_SIZE);
+    }
+    return *this;
 }
 
 bool MACAddress::operator==(const MACAddress& other) const

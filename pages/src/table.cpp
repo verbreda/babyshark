@@ -101,10 +101,13 @@ void TableDef::DrawHeaders(WINDOW *pWin)
         
         if(GetHeaderCount() == 2)
         {
+            hdrLen = GetColumnHeader2(colIdx).length();
+            indent = (width > hdrLen) ? (uint32_t)((width - hdrLen)/2) : 0;
+
             mvwprintw(pWin, row+1, 
-            GetColumnStartPos(colIdx)+indent, 
-            "%s", 
-            GetColumnHeader2(colIdx).c_str());
+                GetColumnStartPos(colIdx)+indent, 
+                "%s", 
+                GetColumnHeader2(colIdx).c_str());
             
             mvwhline(pWin, row+2, 
                 GetColumnStartPos(colIdx), 0, 

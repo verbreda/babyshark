@@ -46,7 +46,11 @@ enum Col_e
 
 #define COL_WIDTH_ID 2
 #define COL_WIDTH_IF 2
-#define COL_WIDTH_IP (IPV6_MAX_STR_LEN-1)
+// The full nine-column table must fit an 80-column terminal. The other
+// eight columns occupy 45 cells and the eight inter-column gaps take
+// COL_GAP (2) each (16), leaving 19 for the Src/Dst IP column so the table
+// width lands exactly on 80.
+#define COL_WIDTH_IP 19
 #define COL_WIDTH_PROTO 4
 #define COL_WIDTH_PORT 6
 #define COL_WIDTH_PKTS 7
@@ -87,7 +91,7 @@ static const std::string  g_colHeaders2[] =
     "Id",
     "IF",
     "Src IP",
-    "Proto",
+    "Prot",
     "SPort",
     "no.",
     "Bytes",

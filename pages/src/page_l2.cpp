@@ -227,7 +227,20 @@ std::string PageL2::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 str = pkt.ethHdr.GetTypeStr();
                 break;
                 case COL_IDX_VID:
-                str = std::to_string(pkt.ethHdr.vid);
+                if(pkt.ethHdr.isCTagged)
+                {
+                    str = std::to_string(pkt.ethHdr.vid);
+                }
+                else if(pkt.ethHdr.isSTagged)
+                {
+                    str = std::to_string(pkt.ethHdr.svid);
+                }
+                else
+                {
+                    //Untagged frames have no VLAN id: leave the cell blank
+                    //rather than showing a misleading zero.
+                    str = "";
+                }
                 break;
                 case COL_IDX_PKTS:
                 str = std::to_string(pItem->TotalPkts());
@@ -290,7 +303,20 @@ std::string PageL2::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 str = pkt.ethHdr.srcMac.ToString();
                 break;
                 case COL_IDX_VID:
-                str = std::to_string(pkt.ethHdr.pcp);
+                if(pkt.ethHdr.isCTagged)
+                {
+                    str = std::to_string(pkt.ethHdr.pcp);
+                }
+                else if(pkt.ethHdr.isSTagged)
+                {
+                    str = std::to_string(pkt.ethHdr.spcp);
+                }
+                else
+                {
+                    //Untagged frames have no priority code point: leave the
+                    //cell blank rather than showing a misleading zero.
+                    str = "";
+                }
                 break;
                 default:
                 break;

@@ -190,8 +190,37 @@ std::string IPV4Parser::ToString(void)
         " ECN: " << std::dec << unsigned(ECN) << std::endl;
     ss << "\tTotal length:   " << std::dec << totalLength << std::endl;
     ss << "\tIdentification: " << std::dec << identification << std::endl;
-    ss << "\tFlags:          0x" << std::hex << unsigned(flags) << std::endl;
-    ss << "\tFrag offset:    " << std::dec << fragmentOffset << std::endl;
+
+    std::string flagStr;
+    if((flags & IPV4_FLAG_RESERVED) != 0)
+    {
+        flagStr += "reserved ";
+    }
+    if((flags & IPV4_FLAG_DONT_FRAGMENT) != 0)
+    {
+        flagStr += "DF ";
+    }
+    if((flags & IPV4_FLAG_MORE_FRAGMENTS) != 0)
+    {
+        flagStr += "MF";
+    }
+    if(flagStr.empty())
+    {
+        flagStr = "none";
+    }
+
+    ss << "\tFlags:          0x" << std::hex << unsigned(flags) << std::dec
+        << " (" << flagStr << ")" << std::endl;
+    ss << "\tFrag offset:    " << std::dec << fragmentOffset << " ("
+        << FragmentOffsetBytes() << " B)" << std::endl;
+    if(IsFragmented())
+    {
+        ss << "\tFragment:       "
+            << ((fragmentOffset == 0) ? "first" : "later")
+            << ", ID=0x" << std::hex << identification << std::dec
+            << ", offset=" << FragmentOffsetBytes() << " B"
+            << ", MF=" << (MoreFragments() ? 1 : 0) << std::endl;
+    }
     ss << "\tTTL:            " << std::dec << unsigned(timeToLive) << std::endl;
     ss << "\tProtocol:       " << std::dec << unsigned(protocol) << std::endl;
     ss << "\tHdr checksum:   0x" << std::hex << headerChecksum << std::endl;

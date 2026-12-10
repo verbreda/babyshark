@@ -61,6 +61,25 @@ Status_t IPV6Parser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLe
             hopLimit = pIPPayload[7];
             srcAddress.FromByteArray(&pIPPayload[8]);
             dstAddress.FromByteArray(&pIPPayload[24]);
+
+            //Decode the Fragment header when it directly follows the base
+            //header. Upper-layer traversal is intentionally not attempted
+            //here; the Next Header value remains 44 so callers can tell that
+            //this frame is a fragment rather than a complete datagram.
+            if((protocol == IPV6_NEXT_HEADER_FRAGMENT) &&
+                (payloadLengthB >= IPV6_FRAGMENT_HDR_LEN_B) &&
+                (((uint64_t)IPV6_HDR_LEN_B + IPV6_FRAGMENT_HDR_LEN_B) <=
+                    (uint64_t)ipPayloadLen))
+            {
+                const uint8_t *pFrag = &pIPPayload[IPV6_HDR_LEN_B];
+                uint16_t offsetField = PACK_U16_ARR(pFrag, 2);
+
+                fragmentNextHeader = pFrag[0];
+                fragmentOffset = offsetField >> 3;
+                fragmentMore = (offsetField & 0x0001) != 0;
+                fragmentId = PACK_U32_ARR(pFrag, 4);
+                hasFragmentHeader = true;
+            }
             
             if(pPayload != NULL)
             {
@@ -87,10 +106,27 @@ std::string IPV6Parser::ToString(void)
         " Class: " << std::dec << unsigned (trafficClass) << 
         " Label: 0x" << std::hex << flowLabel << std::endl;
     ss << "\tPayload len: " << std::dec << payloadLengthB << std::endl;
-    ss << "\tProtocol:    " << std::dec << unsigned(protocol) << std::endl;
+    ss << "\tProtocol:    " << std::dec << unsigned(protocol);
+    if(protocol == IPV6_NEXT_HEADER_FRAGMENT)
+    {
+        ss << " (Fragment header)";
+    }
+    ss << std::endl;
     ss << "\tHop limit:   " << std::dec << unsigned(hopLimit) << std::endl;
     ss << "\tSrc addr:    " << srcAddress.ToString() << std::endl;
     ss << "\tDst addr:    " << dstAddress.ToString() << std::endl;
+
+    if(hasFragmentHeader)
+    {
+        ss << "\tFragment hdr:" << std::endl;
+        ss << "\t  Next hdr:  " << std::dec
+            << unsigned(fragmentNextHeader) << std::endl;
+        ss << "\t  ID:        0x" << std::hex << fragmentId << std::dec
+            << std::endl;
+        ss << "\t  Offset:    " << std::dec << FragmentOffsetBytes()
+            << " B" << std::endl;
+        ss << "\t  More:      " << (fragmentMore ? 1 : 0) << std::endl;
+    }
 
     return ss.str();
 }

@@ -39,13 +39,52 @@ SOFTWARE.
 
 class PortList : public std::vector<PortPCAP*>
 {
-    std::mutex m_mutex;
+    // Recursive so a page can hold LockPortList() across a table draw while
+    // the table's size()/at()/operator[] calls take the same lock. Every
+    // accessor below is serialized against QueryInterfaces() and selection
+    // changes.
+    mutable std::recursive_mutex m_mutex;
     uint32_t m_selectedIdx;
+
+    typedef std::vector<PortPCAP*> Base;
 
     public:
     
     explicit PortList();
     virtual ~PortList();
+
+    // Locked vector accessors. Hiding the base versions keeps direct reads
+    // synchronized without changing existing call sites.
+    size_t size() const
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return Base::size();
+    }
+    bool empty() const
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return Base::empty();
+    }
+    PortPCAP* at(size_t idx)
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return Base::at(idx);
+    }
+    PortPCAP* at(size_t idx) const
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return Base::at(idx);
+    }
+    PortPCAP* operator[](size_t idx)
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return Base::operator[](idx);
+    }
+    PortPCAP* operator[](size_t idx) const
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return Base::operator[](idx);
+    }
 
     void QueryInterfaces();
 
@@ -54,10 +93,15 @@ class PortList : public std::vector<PortPCAP*>
 
     void CloseAll();
 
-    uint32_t SelectedIdx() { return m_selectedIdx; }
+    uint32_t SelectedIdx() const
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return m_selectedIdx;
+    }
     void SetSelectedIdx(uint32_t selectedIdx) 
     { 
-        if(selectedIdx < size())
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        if(selectedIdx < Base::size())
         {
             m_selectedIdx = selectedIdx; 
         }
@@ -68,16 +112,19 @@ class PortList : public std::vector<PortPCAP*>
 
     void Home()
     {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         m_selectedIdx = 0;
     }
 
     void End()
     {
-        m_selectedIdx = empty() ? 0 : size()-1;
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        m_selectedIdx = Base::empty() ? 0 : (uint32_t)(Base::size() - 1);
     }
 
     void LineUp() 
     { 
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         m_selectedIdx = 
             (m_selectedIdx > 0) ?
             m_selectedIdx - 1 :
@@ -85,20 +132,22 @@ class PortList : public std::vector<PortPCAP*>
     }
     void LineDown() 
     {
-        if(empty())
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        if(Base::empty())
         {
             m_selectedIdx = 0;
             return;
         }
         m_selectedIdx = 
-            (m_selectedIdx + 1 < size()) ?
+            (m_selectedIdx + 1 < (uint32_t)Base::size()) ?
             m_selectedIdx + 1 :
-            size() - 1;
+            (uint32_t)(Base::size() - 1);
     }
 
     bool IsMACMe(MACAddress mac)
     {
-        for(auto it = begin(); it != end(); it++)
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        for(auto it = Base::begin(); it != Base::end(); it++)
         {
             if((*it)->macAddress == mac)
             {
@@ -109,7 +158,8 @@ class PortList : public std::vector<PortPCAP*>
     }
     bool IsIPv4Me(IPv4Address ip)
     {
-        for(auto it = begin(); it != end(); it++)
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        for(auto it = Base::begin(); it != Base::end(); it++)
         {
             if((*it)->ipAddress == ip)
             {
@@ -121,8 +171,9 @@ class PortList : public std::vector<PortPCAP*>
 
     uint32_t CapturingCount()
     {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         uint32_t cnt = 0;
-        for(auto it = begin(); it != end(); it++)
+        for(auto it = Base::begin(); it != Base::end(); it++)
         {
             if((*it)->isActive)
             {
@@ -133,8 +184,9 @@ class PortList : public std::vector<PortPCAP*>
     }
     uint32_t TransmittingCount()
     {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         uint32_t cnt = 0;
-        for(auto it = begin(); it != end(); it++)
+        for(auto it = Base::begin(); it != Base::end(); it++)
         {
             if((*it)->isTxActive)
             {

@@ -37,9 +37,11 @@ SOFTWARE.
 #define IPV4_MIN_HDR_LEN_B 20 //without options
 #define IPV4_INITIAL_IDENTIFICATION 0x1234
 
-#define IPV4_FLAG_NONE (1<<0)
-#define IPV4_FLAG_DONT_FRAGMENT (1<<1)
-#define IPV4_FLAG_MORE_FRAGMENTS (1<<2)
+// Flags are stored in the low three bits of the parser's flags field.
+#define IPV4_FLAG_NONE 0x00
+#define IPV4_FLAG_MORE_FRAGMENTS 0x01
+#define IPV4_FLAG_DONT_FRAGMENT 0x02
+#define IPV4_FLAG_RESERVED 0x04
 
 #define IPV4_ADDRESS_LEN_B 4
 typedef enum IPProtocol_e
@@ -94,6 +96,27 @@ struct IPV4Parser
         headerChecksum = 0;
 
         isValid = false;
+    }
+
+    bool IsFragmented(void) const
+    {
+        return isValid && (((flags & IPV4_FLAG_MORE_FRAGMENTS) != 0) ||
+            (fragmentOffset != 0));
+    }
+
+    bool MoreFragments(void) const
+    {
+        return isValid && ((flags & IPV4_FLAG_MORE_FRAGMENTS) != 0);
+    }
+
+    bool DontFragment(void) const
+    {
+        return isValid && ((flags & IPV4_FLAG_DONT_FRAGMENT) != 0);
+    }
+
+    uint32_t FragmentOffsetBytes(void) const
+    {
+        return (uint32_t)fragmentOffset * 8u;
     }
 
     bool IsEqual(const IPV4Parser &pOther)

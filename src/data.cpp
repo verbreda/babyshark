@@ -164,21 +164,31 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
     {
         PktParser parser;
         parser.portId = pPort->id;
-        if(parser.Parse(pPacket, packetLen) == STATUS_OK)
+        Status_t status = parser.Parse(pPacket, packetLen);
+        bool isFragment = parser.IsFragment();
+
+        //Fragments are logged as individual frames even when a transport
+        //header is incomplete. Only fully parsed, non-fragment packets are
+        //eligible for stream matching and higher-level protocol tracking.
+        if((status == STATUS_OK) || isFragment)
         {
             pData->Log.AddEntry(parser, ts);
-            pData->Streams.AddOrUpdate(parser);
             pData->Stats.AddToStats(packetLen);
-            if(parser.arpHdr.isValid)
+
+            if((status == STATUS_OK) && !isFragment)
             {
-                pData->ARP.AddMessage(parser.arpHdr);
-            }
-            else if(parser.igmpHdr.isValid)
-            {
-                pData->IGMP.AddMessage(
-                    parser.ipHdr.srcAddress,
-                    parser.ipHdr.dstAddress,
-                    parser.igmpHdr);
+                pData->Streams.AddOrUpdate(parser);
+                if(parser.arpHdr.isValid)
+                {
+                    pData->ARP.AddMessage(parser.arpHdr);
+                }
+                else if(parser.igmpHdr.isValid)
+                {
+                    pData->IGMP.AddMessage(
+                        parser.ipHdr.srcAddress,
+                        parser.ipHdr.dstAddress,
+                        parser.igmpHdr);
+                }
             }
         }
     }

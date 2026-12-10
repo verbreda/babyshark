@@ -245,6 +245,47 @@ TEST(TestIPV4Parsing, RejectsInvalidIHL)
         ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
 }
 
+TEST(TestIPV4Parsing, FragmentMetadata)
+{
+    uint8_t ip[20];
+    const uint8_t *pPayload = NULL;
+    uint32_t payloadLen = 0;
+    IPV4Parser ipParser;
+
+    memset(ip, 0, sizeof(ip));
+    ip[0] = 0x45; //version 4, IHL 5
+    ip[3] = 20; //total length equals the header
+    ip[4] = 0x12; //identification 0x1234
+    ip[5] = 0x34;
+    ip[6] = (IPV4_FLAG_MORE_FRAGMENTS << 5); //MF, offset high bits
+    ip[7] = 2; //offset 2 * 8 = 16 bytes
+
+    EXPECT_EQ(STATUS_OK,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+    EXPECT_TRUE(ipParser.IsFragmented());
+    EXPECT_TRUE(ipParser.MoreFragments());
+    EXPECT_FALSE(ipParser.DontFragment());
+    EXPECT_EQ(16u, ipParser.FragmentOffsetBytes());
+    EXPECT_EQ(0x1234u, ipParser.identification);
+
+    //A non-first fragment has a nonzero offset but no MF flag.
+    ip[6] = 0;
+    ip[7] = 3;
+    EXPECT_EQ(STATUS_OK,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+    EXPECT_TRUE(ipParser.IsFragmented());
+    EXPECT_FALSE(ipParser.MoreFragments());
+    EXPECT_EQ(24u, ipParser.FragmentOffsetBytes());
+
+    //DF without an offset is not a fragment.
+    ip[6] = (IPV4_FLAG_DONT_FRAGMENT << 5);
+    ip[7] = 0;
+    EXPECT_EQ(STATUS_OK,
+        ipParser.Parse(ip, sizeof(ip), &pPayload, &payloadLen));
+    EXPECT_FALSE(ipParser.IsFragmented());
+    EXPECT_TRUE(ipParser.DontFragment());
+}
+
 TEST(TestTCPParsing, ValidatesDataOffsetAndOptions)
 {
     uint8_t seg[28];
@@ -312,6 +353,61 @@ TEST(TestIPv6Parsing, DispatchesIPv6UDPAndPTP)
     frame[57] = 0x3F;
     EXPECT_EQ(STATUS_ERROR,
         pktParser.Parse(frame, sizeof(frame))); //no PTP payload present
+}
+
+TEST(TestIPv6Parsing, FragmentHeaderMetadata)
+{
+    const uint32_t frameLen = 14 + IPV6_HDR_LEN_B + IPV6_FRAGMENT_HDR_LEN_B;
+    uint8_t frame[frameLen];
+    PktParser pktParser;
+
+    memset(frame, 0, sizeof(frame));
+    frame[12] = 0x86; //EtherType IPv6
+    frame[13] = 0xDD;
+    frame[14] = 0x60; //version 6
+    frame[19] = IPV6_FRAGMENT_HDR_LEN_B; //IPv6 payload length
+    frame[20] = IPV6_NEXT_HEADER_FRAGMENT;
+
+    //Fragment header: next header UDP, offset 1 (8 bytes), M=1, ID.
+    frame[54] = IP_PROTOCOL_UDP;
+    frame[56] = 0x00;
+    frame[57] = 0x09; //offset 1 << 3, plus M
+    frame[58] = 0x12;
+    frame[59] = 0x34;
+    frame[60] = 0x56;
+    frame[61] = 0x78;
+
+    ASSERT_EQ(STATUS_OK, pktParser.Parse(frame, sizeof(frame)));
+    EXPECT_TRUE(pktParser.ipv6Hdr.isValid);
+    EXPECT_TRUE(pktParser.ipv6Hdr.hasFragmentHeader);
+    EXPECT_TRUE(pktParser.ipv6Hdr.IsFragment());
+    EXPECT_TRUE(pktParser.IsFragment());
+    EXPECT_FALSE(pktParser.udpHdr.isValid);
+    EXPECT_EQ(IP_PROTOCOL_UDP, pktParser.ipv6Hdr.fragmentNextHeader);
+    EXPECT_EQ(8u, pktParser.ipv6Hdr.FragmentOffsetBytes());
+    EXPECT_TRUE(pktParser.ipv6Hdr.fragmentMore);
+    EXPECT_EQ(0x12345678u, pktParser.ipv6Hdr.fragmentId);
+}
+
+TEST(TestUDPParsing, ClampsDeclaredLengthToCapturedData)
+{
+    uint8_t udp[12];
+    const uint8_t *pPayload = NULL;
+    uint32_t payloadLen = 0;
+    UDPParser udpParser;
+
+    memset(udp, 0, sizeof(udp));
+    udp[4] = 0;
+    udp[5] = 100; //declared length includes 92 bytes that were not captured
+
+    EXPECT_EQ(STATUS_OK,
+        udpParser.Parse(udp, sizeof(udp), &pPayload, &payloadLen));
+    EXPECT_EQ(100u, udpParser.length);
+    EXPECT_EQ(4u, payloadLen); //only the captured bytes are exposed
+
+    udp[5] = 7; //a length below the 8-byte header is still invalid
+    EXPECT_EQ(STATUS_ERROR,
+        udpParser.Parse(udp, sizeof(udp), &pPayload, &payloadLen));
 }
 
 TEST(TestIGMPParsing, V3ReportSourceList)

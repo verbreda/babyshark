@@ -43,7 +43,7 @@ Status_t UDPParser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLen
         length = PACK_U16_ARR(pIPPayload, 4);
         checksum = PACK_U16_ARR(pIPPayload, 6);
 
-        if((length < 8) || (length > ipPayloadLen))
+        if(length < 8)
         {
             return STATUS_ERROR;
         }
@@ -54,7 +54,9 @@ Status_t UDPParser::Parse(const uint8_t *const pIPPayload, uint32_t ipPayloadLen
         }
         if(pUDPPayloadLen != NULL)
         {
-            //Do not report more payload than was actually captured.
+            //The declared length can exceed the captured bytes for a
+            //snaplen-truncated datagram or the first fragment of a larger
+            //datagram. Report only the bytes that are actually present.
             *pUDPPayloadLen = MIN((uint32_t)length - 8, ipPayloadLen - 8);
         }
         isValid = true;

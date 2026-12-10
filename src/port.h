@@ -70,9 +70,17 @@ class PortPCAP
 
     char m_pcap_errbuf[PCAP_ERRBUF_SIZE];
     PktDef m_txPktDef;
-    uint32_t m_noTxThreads;
 
+    // Serializes capture-thread start/stop. Kept separate from m_mutex because
+    // joining must not block the capture thread, which also takes m_mutex.
+    std::mutex m_captureMutex;
     std::thread m_captureThreadRef;
+
+    // Serializes transmit-thread start/stop and guards m_noTxThreads and
+    // m_transmitThreadRef. Separate from m_mutex for the same reason: a join
+    // must not wait on the transmit thread's use of m_mutex.
+    std::mutex m_txMutex;
+    uint32_t m_noTxThreads;
     // Sized at runtime to the actual number of transmit threads started.
     std::vector<std::thread> m_transmitThreadRef;
 

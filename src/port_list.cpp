@@ -38,6 +38,7 @@ PortList::PortList()
 
 void PortList::CloseAll()
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     for(auto it = begin(); it != end(); it++)
     {
         (*it)->PortClose();
@@ -46,6 +47,8 @@ void PortList::CloseAll()
 
 void PortList::QueryInterfaces()
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
     for(auto it = begin(); it != end(); it++)
     {
         (*it)->PortClose();
@@ -111,6 +114,7 @@ void PortList::QueryInterfaces()
 
 PortList::~PortList()
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     for(auto it = begin(); it != end(); it++)
     {
         (*it)->PortClose();
@@ -121,6 +125,7 @@ PortList::~PortList()
 
 void PortList::SetRxCallback(fPCAPRecvCallback rxCallback, void * pRef)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     for(auto it = begin(); it != end(); it++)
     {
         (*it)->SetRxCallback(rxCallback, pRef);
@@ -129,6 +134,7 @@ void PortList::SetRxCallback(fPCAPRecvCallback rxCallback, void * pRef)
 
 void PortList::SetTxCallback(fPCAPTransmitCallback txCallback, void * pRef)
 {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     for(auto it = begin(); it != end(); it++)
     {
         (*it)->SetTxCallback(txCallback, pRef);

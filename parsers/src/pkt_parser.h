@@ -233,6 +233,23 @@ struct PktParser
         return ethHdr.isValid && ipHdr.isValid && isIPv4RawPayload;
     }
 
+    bool IsIPv4Fragment(void) const
+    {
+        return ipHdr.isValid && ipHdr.IsFragmented();
+    }
+
+    bool IsIPv6Fragment(void) const
+    {
+        return ipv6Hdr.isValid && ipv6Hdr.IsFragment();
+    }
+
+    // True when this frame is one piece of a fragmented datagram. Such
+    // frames are logged but must not be matched into StreamList entries.
+    bool IsFragment(void) const
+    {
+        return IsIPv4Fragment() || IsIPv6Fragment();
+    }
+
     void SetIPv4RawPayloadMode(bool enabled);
 
     FrameType_t GetFrameType(void) const

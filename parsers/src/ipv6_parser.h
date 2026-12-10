@@ -39,7 +39,11 @@ SOFTWARE.
 //2048 B Ethernet frame minus up to 24 B of Ethernet header, including tags.
 #define IPV6_MAX_PKT_LEN_B 2024u
 #define IPV6_HDR_LEN_B 40
+#define IPV6_FRAGMENT_HDR_LEN_B 8
 #define IPV6_DEF_MTU_B 1280
+
+// Next Header value reserved for the Fragment header (RFC 8200).
+#define IPV6_NEXT_HEADER_FRAGMENT 44
 
 
 struct IPV6Parser
@@ -52,6 +56,15 @@ struct IPV6Parser
     uint8_t hopLimit;
     IPv6Address srcAddress;
     IPv6Address dstAddress;
+
+    // Fragment-header details, populated only when the base header's Next
+    // Header field points at a Fragment header. The offset is in 8-octet
+    // units, matching the wire format.
+    bool hasFragmentHeader;
+    uint8_t fragmentNextHeader;
+    uint16_t fragmentOffset;
+    bool fragmentMore;
+    uint32_t fragmentId;
     
     bool isValid;
 
@@ -70,7 +83,22 @@ struct IPV6Parser
         hopLimit = 0;
         srcAddress.Zero();
         dstAddress.Zero();
+        hasFragmentHeader = false;
+        fragmentNextHeader = 0;
+        fragmentOffset = 0;
+        fragmentMore = false;
+        fragmentId = 0;
         isValid = false;
+    }
+
+    bool IsFragment(void) const
+    {
+        return isValid && hasFragmentHeader;
+    }
+
+    uint32_t FragmentOffsetBytes(void) const
+    {
+        return (uint32_t)fragmentOffset * 8u;
     }
 
     bool IsEqual(const IPV6Parser &pOther)

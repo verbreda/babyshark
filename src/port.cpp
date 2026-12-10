@@ -383,13 +383,39 @@ void PortPCAP::transmitThread()
 
 void PortPCAP::StartCapture()
 {
+    std::lock_guard<std::mutex> lock(m_captureMutex);
+
+    if(isActive.load())
+    {
+        // Idempotent: do not overwrite a joinable thread handle.
+        return;
+    }
+
+    // Reap a thread that has already exited but was never joined before its
+    // handle is overwritten.
+    if(m_captureThreadRef.joinable())
+    {
+        m_captureThreadRef.join();
+    }
+
     isActive = true;
-    m_captureThreadRef = std::thread (&PortPCAP::captureThread, this);
+    try
+    {
+        m_captureThreadRef = std::thread (&PortPCAP::captureThread, this);
+    }
+    catch(...)
+    {
+        isActive = false;
+        fprintf(stderr, "Failed to start capture thread on %s\n", ifName);
+    }
 }
 
 void PortPCAP::StopCapture()
 {
     isActive = false;
+
+    // Serialize with StartCapture() so only one thread joins the handle.
+    std::lock_guard<std::mutex> lock(m_captureMutex);
     if (m_captureThreadRef.joinable())
     {
         m_captureThreadRef.join();
@@ -427,6 +453,9 @@ uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
 
 Status_t PortPCAP::StartTransmit()
 {
+    // Serializes start/stop and guards m_noTxThreads/m_transmitThreadRef.
+    std::lock_guard<std::mutex> txLock(m_txMutex);
+
     if(isTxActive.load())
     {
         fprintf(stderr, "Transmitter on %s is already active\n", ifName);
@@ -510,6 +539,11 @@ Status_t PortPCAP::StartTransmit()
 
 void PortPCAP::StopTransmit()
 {
+    // Serializes with StartTransmit() and guards m_noTxThreads and
+    // m_transmitThreadRef. Transmit threads never take this mutex, so joining
+    // while holding it cannot deadlock.
+    std::lock_guard<std::mutex> txLock(m_txMutex);
+
     isTxActive = false;
     for(uint32_t i=0; i< m_noTxThreads; i++)
     {

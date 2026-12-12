@@ -60,6 +60,7 @@ PageRaw::PageRaw(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
 
     m_pktView = PacketViewHex;
     m_windowMS = 1000;
+    m_chartStartTimeMS = (int64_t)(getTimeUS()/1000);
 }
 
 void PageRaw::DrawHeaders()
@@ -202,9 +203,16 @@ void PageRaw::DrawData()
             std::vector<double> wireMbps(ch.xIntervalCnt, 0.0);
             pItem->GetWireMbps(wireMbps.data(), ch.xIntervalCnt, m_windowMS);
 
-            //Label the x-axis relative to the start of the displayed window.
-            ch.xMinVal = 0;
-            ch.xMaxVal = (int64_t)m_windowMS;
+            //Show elapsed time since the chart view was selected. The left
+            //edge starts at zero and both edges advance as the window scrolls.
+            int64_t elapsedMS =
+                (int64_t)(getTimeUS()/1000) - m_chartStartTimeMS;
+            if(elapsedMS < 0)
+            {
+                elapsedMS = 0;
+            }
+            ch.xMinVal = elapsedMS;
+            ch.xMaxVal = elapsedMS + (int64_t)m_windowMS;
             ch.Draw(m_pWin, wireMbps.data(), ch.xIntervalCnt);
         }
     }
@@ -269,6 +277,7 @@ bool PageRaw::OnKeyPress(int ch)
         else if(m_pktView == PacketViewDecode)
         {
             m_pktView = PacketViewGraph;
+            m_chartStartTimeMS = (int64_t)(getTimeUS()/1000);
         }
         else if(m_pktView == PacketViewGraph)
         {

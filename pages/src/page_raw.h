@@ -37,6 +37,7 @@ class PageRaw : public PageBase
     uint32_t m_pktDataRows;
     PacketView m_pktView;
     uint32_t m_windowMS;
+    int64_t m_chartStartTimeMS;
 public:
     PageRaw(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data);
     void DrawHeaders() override;

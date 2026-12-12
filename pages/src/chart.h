@@ -87,6 +87,7 @@ struct Chart
         uint32_t startRow, uint32_t startCol, uint32_t rows, uint32_t cols);
 
     void Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt);
+    void AutoScaleY(const double *pSeries, uint32_t seriesCnt);
 };
 
 

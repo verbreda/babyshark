@@ -114,12 +114,13 @@ public:
 
     void Clear();
 
-    void AddOrUpdate(const PktParser &pktParser);
+    void AddOrUpdate(const PktParser &pktParser, uint32_t wireLenB);
     void RemoveOld(uint64_t ageMS);
 
 private:
-    void updateEntry(struct StreamItem *pItem, const PktParser &pktParser);
-    void addEntry(const PktParser &pktParser);
+    void updateEntry(struct StreamItem *pItem, const PktParser &pktParser,
+        uint32_t wireLenB);
+    void addEntry(const PktParser &pktParser, uint32_t wireLenB);
 
 public:
 

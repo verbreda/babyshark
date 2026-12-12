@@ -431,25 +431,28 @@ void PagePkts::DrawData()
             }
             preview.payloadLen = preview.pktLenB - overheadB;
 
-            //Round up: the hex view also prints a final partial row.
-            m_pktDataRows = (preview.pktLenB + 15)/16;
-
             static uint32_t seqNo = 0;
             uint8_t payload[ETH_MAX_PKT_LEN_B];
             UNPACK_U32_ARR(payload, 0, seqNo);
 
             for(uint32_t i = 4; (i < sizeof(payload)) && (i < preview.payloadLen); i++)
             {
-                payload[i] = (uint8_t)(seqNo+i)%255;
+                payload[i] = (uint8_t)((seqNo+i) & 0xFF);
             }
             uint32_t builtLen = preview.Build(preview.lastPacket, payload);
 
             if(builtLen > 0)
             {
+                m_pktDataRows = HexViewRowCount(builtLen);
+
                 DrawPacketHexView(preview, PKT_VIEW_START, PAGE_PKTS_COL_HEX_START,
                     PKT_VIEW_ROWS,
                     m_pageCols - PAGE_PKTS_COL_HEX_START,
                     m_hexViewRowStartOffset, false);
+            }
+            else
+            {
+                m_pktDataRows = 0;
             }
         }
         SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);

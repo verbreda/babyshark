@@ -55,7 +55,7 @@ inline uint32_t MaxTxThreads()
 
 class PortPCAP;
 
-typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t, struct timeval ts);
+typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t, uint32_t, struct timeval ts);
 typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t);
 
 class PortPCAP
@@ -117,7 +117,8 @@ class PortPCAP
     void SetTxPacket(const PktDef &txPktDef);
     Status_t PortOpen();
     Status_t PortClose();
-    uint32_t PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS);
+    uint32_t PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS,
+        uint32_t *pFrameLenB);
     void StartCapture();
     void StopCapture();
     Status_t StartTransmit();

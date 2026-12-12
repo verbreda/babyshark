@@ -19,7 +19,7 @@ BabyShark supports the following features:
 * Test packet generation / transmittal
   * Packet definitions stored in XML file
 * NCurses colorization
-* Per-stream data and wired bandwidth statistics.
+* Per-stream data totals and wire bandwidth statistics.
 
 
 ## Building from source
@@ -37,32 +37,36 @@ Run the `build_all.sh` script to build both the debug and release versions as we
 
 ## Building with unit tests
 
-The following additional prerequisites must be installed to build the unit tests:
+The following additional prerequisites are required for the unit-test build:
 
-* govr
-* lcov
+* `gcovr` (optional, for the HTML/XML coverage targets)
+* `lcov` (optional, for the LCOV coverage target)
+* GoogleTest: either the vendored `googletest-src` submodule or a system
+  GoogleTest installation. CMake prefers the vendored copy and falls back to
+  `find_package(GTest)`.
 
-From the root of the cloned directory, initialize and update the googletest-src git submodule:
+From the root of the cloned directory, initialize the submodule:
 
 ```bash
-git submodule update --init
+git submodule update --init --recursive
 ```
 
-Create and change to the debug build directory and initialize CMake build type as `tests`:
+Create a test build and run the tests:
 
 ```bash
-mkdir -p build/debug
-cd build/debug
-
+mkdir -p build/tests
+cd build/tests
 cmake -DCMAKE_BUILD_TYPE=tests ../..
-make
-
+cmake --build . -j
+ctest --output-on-failure
 ```
 
-The unit test executable is located here:
+The test executable can also be run directly. The optional argument selects
+the pcap directory:
 
 ```bash
 ./parsers/parser_tests
+./parsers/parser_tests ../../parsers/tests/pcaps
 ```
 
 

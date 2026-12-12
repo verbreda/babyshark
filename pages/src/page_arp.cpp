@@ -238,44 +238,50 @@ void PageARP::DrawData()
 
 bool PageARP::OnKeyPress(int ch) 
 {
+    bool retval = false;
+
+    GetData().ARP.Lock();
     switch(ch)
     {
         case KEY_PPAGE:
         GetData().ARP.PageUp();
-        return true;
+        retval = true;
         break;
 
         case KEY_NPAGE:
         GetData().ARP.PageDown();
-        return true;
+        retval = true;
         break;
 
         case KEY_UP:
         GetData().ARP.LineUp();
-        return true;
+        retval = true;
         break;
 
         case KEY_DOWN:
         GetData().ARP.LineDown();
-        return true;
+        retval = true;
         break;
 
         case 'C':
-        GetData().ARP.Lock();
         GetData().ARP.clear();
-        GetData().ARP.Unlock();
-        return true;
+        retval = true;
         break;
 
         default:
         break;
     }
+    GetData().ARP.Unlock();
     
-    return false;
+    return retval;
 }
 
 
 int32_t PageARP::GetSelectedIdx(void)
 {
-    return (int32_t)GetData().ARP.SelectedIdx();
+    GetData().ARP.Lock();
+    int32_t selectedIdx = (int32_t)GetData().ARP.SelectedIdx();
+    GetData().ARP.Unlock();
+
+    return selectedIdx;
 }

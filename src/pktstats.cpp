@@ -126,19 +126,26 @@ void PktStats::updateTime(uint64_t currentTimeUS)
         currentTimeUS - m_lastRxTimeUS : 0;
 }
 
-void PktStats::AddToStats(uint32_t pktLenB)
+void PktStats::AddToStats(uint32_t pktLenB, uint32_t wireLenB)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
 
     uint64_t nowUS = getTimeUS();
     updateTime(nowUS);
 
+    // The wire length is supplied by the caller because only pcap knows the
+    // original frame length when the snapshot length truncated the capture.
+    // It already includes preamble, FCS and inter-frame gap.
+    if(wireLenB < pktLenB)
+    {
+        wireLenB = pktLenB;
+    }
+
     m_totalDataBytes += pktLenB;
 
-    pktLenB += (8 + 4 + 12);
-    m_fineSumsWireB[m_lastFineBinIdx] += pktLenB;
-    m_coarseSumsWireB[m_lastCoarseBinIdx] += pktLenB;
-    m_totalWireBytes += pktLenB;
+    m_fineSumsWireB[m_lastFineBinIdx] += wireLenB;
+    m_coarseSumsWireB[m_lastCoarseBinIdx] += wireLenB;
+    m_totalWireBytes += wireLenB;
     m_totalPkts++;
     m_lastRxTimeUS = nowUS;
 }

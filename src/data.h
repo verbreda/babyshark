@@ -63,7 +63,7 @@ class Data
 
     const std::string & GetConfigFilePath() const { return m_configFilePath; }
 
-    void LoadInterfaces();
+    Status_t LoadInterfaces();
 
     void SetPortNames(bool enabled) { m_showPortNames = enabled; }
     bool IsPortNamesEnabled(void) { return m_showPortNames.load(); }

@@ -41,6 +41,11 @@ bool ColorsEnabled()
     return g_colorsEnabled && has_colors();
 }
 
+uint32_t HexViewRowCount(uint32_t pktLenB)
+{
+    return (pktLenB + (HEX_BYTES_PER_ROW - 1)) / HEX_BYTES_PER_ROW;
+}
+
 void SetColorsEnabled(bool enabled)
 {
     g_colorsEnabled = enabled;

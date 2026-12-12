@@ -280,13 +280,14 @@ void PortPCAP::captureThread()
     while(isActive.load())
     {
         struct timeval ts;
-        uint32_t packetLen = PortRecvRawPacket(pPacket, &ts);
+        uint32_t frameLenB = 0;
+        uint32_t packetLen = PortRecvRawPacket(pPacket, &ts, &frameLenB);
 
         if(packetLen > 0)
         {
             if(m_rxCallback != NULL)
             {
-                m_rxCallback(this, m_pRef, pPacket, packetLen, ts);
+                m_rxCallback(this, m_pRef, pPacket, packetLen, frameLenB, ts);
             }
         }
         else
@@ -349,7 +350,7 @@ void PortPCAP::transmitThread()
                 for(uint32_t i=4; i< fillLen; i++)
                 {
                     seqNo++;
-                    payload[i] = (uint8_t)(seqNo%255);
+                    payload[i] = (uint8_t)(seqNo & 0xFF);
                 }
 
                 uint32_t builtLen = m_txPktDef.def.Build(pPacket, payload);
@@ -422,12 +423,18 @@ void PortPCAP::StopCapture()
     }
 }
 
-uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
+uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS,
+    uint32_t *pFrameLenB)
 {
     struct pcap_pkthdr *pHeader = NULL; /* The header that pcap gives us */
     const u_char *pBuf = NULL;
 
     uint32_t ret = 0;
+
+    if(pFrameLenB != NULL)
+    {
+        *pFrameLenB = 0;
+    }
 
     std::lock_guard<std::mutex> lock(m_mutex);
 
@@ -439,10 +446,15 @@ uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
         if ((rc == 1) && (pHeader != NULL) && (pBuf != NULL) && (pHeader->caplen > 0))
         {
             /* caplen can be less than len when the snapshot length is smaller
-               than the original packet; only the captured bytes are valid. */
+               than the original packet; only the captured bytes are valid.
+               The original length is reported separately for wire stats. */
             uint32_t copyLen = MIN((uint32_t)pHeader->caplen, (uint32_t)ETH_MAX_PKT_LEN_B);
             memcpy(pBuffer, pBuf, copyLen);
             *pTS = pHeader->ts;
+            if(pFrameLenB != NULL)
+            {
+                *pFrameLenB = (uint32_t)pHeader->len;
+            }
             ret = copyLen;
         }
     }

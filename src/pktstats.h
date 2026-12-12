@@ -39,6 +39,14 @@ SOFTWARE.
 #define STATS_COARSE_BIN_CNT 1024u // ~10.24 s at 10 ms resolution
 #define STATS_FINE_WINDOW_MS \
     ((uint64_t)STATS_FINE_BIN_MS * STATS_FINE_BIN_CNT)
+// Ethernet preamble (8), FCS (4) and inter-frame gap (12). VLAN/R-tag bytes
+// are already part of the captured frame length.
+#define STATS_WIRE_OVERHEAD_B (8u + 4u + 12u)
+
+inline uint32_t StatsWireLenFromFrameB(uint32_t frameLenB)
+{
+    return frameLenB + STATS_WIRE_OVERHEAD_B;
+}
 
 class PktStats
 {
@@ -76,7 +84,7 @@ class PktStats
     PktStats();
     PktStats(const PktStats& other);
 
-    void AddToStats(uint32_t pktLenB);
+    void AddToStats(uint32_t pktLenB, uint32_t wireLenB);
     void ClearStats();
     void UpdateBandwidth(uint32_t windowMS);
 

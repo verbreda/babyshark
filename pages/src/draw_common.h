@@ -83,6 +83,13 @@ SOFTWARE.
 #define MOUSE_SCROLL_UP   (0x10000)
 #define MOUSE_SCROLL_DOWN   (0x200000)
 
+#define HEX_BYTES_PER_ROW 16
+
+
+// Number of hex-view lines needed for a packet length, rounding up so the
+// final partial line can be scrolled to.
+uint32_t HexViewRowCount(uint32_t pktLenB);
+
 
 // Returns true only when ncurses reports color support and colors have not
 // been disabled with --no-color.

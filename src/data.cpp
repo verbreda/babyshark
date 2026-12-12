@@ -43,7 +43,7 @@ SOFTWARE.
 #include <unistd.h>
 
 
-static void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts);
+static void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, uint32_t frameLenB, struct timeval ts);
 
 static void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen);
 
@@ -108,11 +108,12 @@ Data::~Data()
 {
 }
 
-void Data::LoadInterfaces()
+Status_t Data::LoadInterfaces()
 {
-    Ports.QueryInterfaces();
+    Status_t status = Ports.QueryInterfaces();
     Ports.SetRxCallback(captureCallback, this);
     Ports.SetTxCallback(transmitCallback, this);
+    return status;
 }
 
 void Data::SetWireStats()
@@ -147,10 +148,11 @@ void Data::SetMouseDisabled(void)
 void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen)
 {
     Data *pData = (Data*)pRef;
-    pData->TxStats.AddToStats(packetLen);
+    pData->TxStats.AddToStats(packetLen,
+        StatsWireLenFromFrameB(packetLen));
 }
 
-void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts)
+void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, uint32_t frameLenB, struct timeval ts)
 {
     Data *pData = (Data*)pRef;
 
@@ -161,6 +163,12 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
     {
         packetLen = ETH_MAX_PKT_LEN_B;
     }
+
+    // Use the original frame length for wire statistics so a reduced snapshot
+    // length does not under-report bandwidth. Fall back to the captured length
+    // if the caller did not provide one.
+    uint32_t wireLenB = (frameLenB > packetLen) ? frameLenB : packetLen;
+    wireLenB = StatsWireLenFromFrameB(wireLenB);
 
     if((pPacket != NULL) && (packetLen > 0 ) && (!pData->IsPaused()))
     {
@@ -175,11 +183,11 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
         if((status == STATUS_OK) || isFragment)
         {
             pData->Log.AddEntry(parser, ts);
-            pData->Stats.AddToStats(packetLen);
+            pData->Stats.AddToStats(packetLen, wireLenB);
 
             if((status == STATUS_OK) && !isFragment)
             {
-                pData->Streams.AddOrUpdate(parser);
+                pData->Streams.AddOrUpdate(parser, wireLenB);
                 if(parser.arpHdr.isValid)
                 {
                     pData->ARP.AddMessage(parser.arpHdr);

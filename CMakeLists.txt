@@ -43,6 +43,9 @@ add_compile_definitions(VERSION=\"${CMAKE_PROJECT_VERSION}\")
 
 if (CMAKE_BUILD_TYPE MATCHES "tests")
 	# googletest is optional; see parsers/CMakeLists.txt for the test setup.
+  # Enable testing at the top level so `ctest` finds the parser_tests entry
+  # registered by the parsers subdirectory.
+  enable_testing()
   add_compile_options(-fprofile-arcs -ftest-coverage)
   add_link_options(--coverage)
 endif()

@@ -210,6 +210,20 @@ void PageIfaces::DrawData()
     TableDef::DrawData(m_pWin);
     GetData().Ports.UnlockPortList();
 
+    // A startup query can fail before the TUI exists, so surface the stored
+    // error here instead of exiting with a broken terminal.
+    if(GetData().Ports.empty())
+    {
+        std::string err = GetData().Ports.LastQueryError();
+        if(!err.empty())
+        {
+            SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
+            mvwprintw(m_pWin, GetInputRow(), PAGE_INPUT_COL,
+                "[R]etry interface query; no interfaces: %s", err.c_str());
+            return;
+        }
+    }
+
     SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
     mvwprintw(m_pWin, GetInputRow(), PAGE_INPUT_COL, "[Space] to toggle RX; [R]eload interfaces; Set capture [F]ilter");
 }
@@ -252,8 +266,15 @@ bool PageIfaces::OnKeyPress(int ch)
     switch(ch)
     {
     case 'R':
-        GetData().LoadInterfaces();
-        NoticeMsg("Interfaces and addresses reloaded");
+        if(GetData().LoadInterfaces() == STATUS_OK)
+        {
+            NoticeMsg("Interfaces and addresses reloaded");
+        }
+        else
+        {
+            ErrorMsg("ERROR: %s; keeping previous list",
+                GetData().Ports.LastQueryError().c_str());
+        }
     break;
 
     case ' ':

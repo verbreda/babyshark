@@ -90,7 +90,7 @@ void ARPData::pruneOld(uint64_t nowUS)
 
 void ARPData::AddMessage(const ARPParser& arpData)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
     uint64_t nowUS = getTimeUS();
     pruneOld(nowUS);

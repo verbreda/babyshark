@@ -65,13 +65,14 @@ void StreamList::Clear()
     }
 }
 
-void StreamList::updateEntry(struct StreamItem *pItem, const PktParser &pktParser)
+void StreamList::updateEntry(struct StreamItem *pItem, const PktParser &pktParser,
+    uint32_t wireLenB)
 {
     pItem->SetParsedPkt(pktParser);
-    pItem->AddToStats(pktParser.pktLenB);
+    pItem->AddToStats(pktParser.pktLenB, wireLenB);
 }
 
-void StreamList::addEntry(const PktParser &pktParser)
+void StreamList::addEntry(const PktParser &pktParser, uint32_t wireLenB)
 {
     for(uint32_t i = 0; i < STREAM_MAX_COUNT; i++)
     {
@@ -82,14 +83,14 @@ void StreamList::addEntry(const PktParser &pktParser)
             m_list[i]->ClearStats();
             m_list[i]->SetInUse(true);
 
-            updateEntry(m_list[i], pktParser);
+            updateEntry(m_list[i], pktParser, wireLenB);
             return;
         }
     }
 }
 
 
-void StreamList::AddOrUpdate(const PktParser &pktParser)
+void StreamList::AddOrUpdate(const PktParser &pktParser, uint32_t wireLenB)
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
@@ -97,12 +98,12 @@ void StreamList::AddOrUpdate(const PktParser &pktParser)
     {
         if(m_list[i]->IsInUse() && m_list[i]->IsEqualTo(pktParser))
         {
-            updateEntry(m_list[i], pktParser);
+            updateEntry(m_list[i], pktParser, wireLenB);
             return;
         }
     }
 
-    addEntry(pktParser);
+    addEntry(pktParser, wireLenB);
 }
 
 

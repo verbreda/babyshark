@@ -28,6 +28,7 @@ SOFTWARE.
 
 #include "page_base.h"
 #include "data.h"
+#include "draw_common.h"
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -218,8 +219,8 @@ void PageBase::DrawPacketHexView(PktParser & pkt,
     uint32_t copyLen = MIN(pkt.pktLenB, ETH_MAX_PKT_LEN_B);
 
     //for each row
-    uint64_t startByte = (uint64_t)dataRowStartOffset * 16;
-    for(uint64_t b = startByte; b < copyLen; b += 16)
+    uint64_t startByte = (uint64_t)dataRowStartOffset * HEX_BYTES_PER_ROW;
+    for(uint64_t b = startByte; b < copyLen; b += HEX_BYTES_PER_ROW)
     {
         if((uint64_t)row >= lastRow)
         {
@@ -239,7 +240,7 @@ void PageBase::DrawPacketHexView(PktParser & pkt,
         }
 
         //Print hex data
-        for(uint32_t i = 0; i < 16; i++)
+        for(uint32_t i = 0; i < HEX_BYTES_PER_ROW; i++)
         {
             if(b + i >= copyLen)
             {
@@ -278,7 +279,7 @@ void PageBase::DrawPacketHexView(PktParser & pkt,
         if(ascii)
         {
             //Print ascii data
-            for(uint32_t i = 0; i < 16; i++)
+            for(uint32_t i = 0; i < HEX_BYTES_PER_ROW; i++)
             {
                 if(b + i >= copyLen)
                 {

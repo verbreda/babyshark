@@ -65,7 +65,9 @@ struct ARPEntry
 
 class ARPData : public std::vector<ARPEntry>
 {
-    std::mutex m_mutex;
+    // Recursive so callers can hold Lock() across a table draw while the
+    // table's GetSelectedIdx() accessor takes the same lock.
+    std::recursive_mutex m_mutex;
     uint32_t m_selectedIdx;
 
     void pruneOld(uint64_t nowUS);

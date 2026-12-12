@@ -210,8 +210,114 @@ Chart::Chart(
 }
 
 
+void Chart::AutoScaleY(const double *pSeries, uint32_t seriesCnt)
+{
+    if((pSeries == NULL) || (seriesCnt == 0))
+    {
+        return;
+    }
+
+    double maxVal = 0.0;
+    for(uint32_t i = 0; i < seriesCnt; i++)
+    {
+        if(std::isfinite(pSeries[i]) && (pSeries[i] > maxVal))
+        {
+            maxVal = pSeries[i];
+        }
+    }
+
+    // Keep the scale bounded so the integer axis fields cannot overflow.
+    if(maxVal > 4.0e9)
+    {
+        maxVal = 4.0e9;
+    }
+
+    // A little headroom keeps the highest sample just below the top line.
+    maxVal *= 1.05;
+
+    const uint32_t targetIntervals = 5;
+    uint64_t maxRounded = (uint64_t)std::ceil(maxVal);
+    if(maxRounded < targetIntervals)
+    {
+        maxRounded = targetIntervals;
+    }
+
+    uint64_t rawStep =
+        (maxRounded + targetIntervals - 1) / targetIntervals;
+    if(rawStep < 1)
+    {
+        rawStep = 1;
+    }
+
+    // Round the step up to the next 1, 2, 5 or 10 times a power of ten.
+    uint64_t magnitude = 1;
+    while((magnitude <= 1000000000ull) &&
+        ((magnitude * 10) <= rawStep))
+    {
+        magnitude *= 10;
+    }
+
+    uint64_t norm = (rawStep + magnitude - 1) / magnitude;
+    uint64_t niceNorm;
+
+    if(norm <= 1)
+    {
+        niceNorm = 1;
+    }
+    else if(norm <= 2)
+    {
+        niceNorm = 2;
+    }
+    else if(norm <= 5)
+    {
+        niceNorm = 5;
+    }
+    else
+    {
+        niceNorm = 10;
+    }
+
+    uint64_t step = niceNorm * magnitude;
+    uint64_t intervals = (maxRounded + step - 1) / step;
+    if(intervals < 1)
+    {
+        intervals = 1;
+    }
+
+    uint64_t yMax = step * intervals;
+    const uint64_t maxU32 = 0xFFFFFFFFull;
+
+    if(step > maxU32)
+    {
+        step = maxU32;
+    }
+    if(intervals > maxU32)
+    {
+        intervals = maxU32;
+    }
+    if(yMax > maxU32)
+    {
+        yMax = maxU32;
+    }
+
+    yMinVal = 0;
+    yIntervalVal = (uint32_t)step;
+    yIntervalCnt = (uint32_t)intervals;
+    yMaxVal = (uint32_t)yMax;
+
+    yScaleRowToVal = (plotRows > 0) ?
+        (double)yMaxVal / (double)plotRows : 1.0;
+    if(yScaleRowToVal <= 0.0)
+    {
+        yScaleRowToVal = 1.0;
+    }
+}
+
+
 void Chart::Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt)
 {
+    AutoScaleY(pSeries, seriesCnt);
+
     int32_t plotTopRow = (int32_t)plotBottomRow - (int32_t)plotRows;
     if(plotTopRow < 0)
     {

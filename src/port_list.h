@@ -36,6 +36,7 @@ SOFTWARE.
 #include "port.h"
 #include <vector>
 #include <mutex>
+#include <string>
 
 class PortList : public std::vector<PortPCAP*>
 {
@@ -45,6 +46,7 @@ class PortList : public std::vector<PortPCAP*>
     // changes.
     mutable std::recursive_mutex m_mutex;
     uint32_t m_selectedIdx;
+    std::string m_lastQueryError;
 
     typedef std::vector<PortPCAP*> Base;
 
@@ -86,7 +88,12 @@ class PortList : public std::vector<PortPCAP*>
         return Base::operator[](idx);
     }
 
-    void QueryInterfaces();
+    Status_t QueryInterfaces();
+    std::string LastQueryError() const
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        return m_lastQueryError;
+    }
 
     void SetRxCallback(fPCAPRecvCallback rxCallback, void * pRef);
     void SetTxCallback(fPCAPTransmitCallback txCallback, void * pRef);

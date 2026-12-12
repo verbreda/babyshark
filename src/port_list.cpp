@@ -45,9 +45,27 @@ void PortList::CloseAll()
     }
 }
 
-void PortList::QueryInterfaces()
+Status_t PortList::QueryInterfaces()
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
+    char pcap_errbuf[PCAP_ERRBUF_SIZE];
+    pcap_errbuf[0] = '\0';
+
+    pcap_if_t *alldevsp = NULL;       /* list of interfaces */
+
+    // Query first so a failure leaves the previous interface list intact.
+    if (pcap_findalldevs (&alldevsp, pcap_errbuf) < 0)
+    {
+        m_lastQueryError = pcap_errbuf;
+        if(m_lastQueryError.empty())
+        {
+            m_lastQueryError = "pcap_findalldevs failed";
+        }
+        return STATUS_ERROR;
+    }
+
+    m_lastQueryError.clear();
 
     for(auto it = begin(); it != end(); it++)
     {
@@ -57,18 +75,6 @@ void PortList::QueryInterfaces()
     clear();
 
     m_selectedIdx = 0;
-
-    char pcap_errbuf[PCAP_ERRBUF_SIZE];
-    pcap_errbuf[0] = '\0';
-
-
-    pcap_if_t *alldevsp;       /* list of interfaces */
-
-    if (pcap_findalldevs (&alldevsp, pcap_errbuf) < 0)
-    {
-        fprintf (stderr, "%s", pcap_errbuf);
-        exit (1);
-    }
 
     uint32_t id = 0;
     for(pcap_if_t *pDev = alldevsp; pDev != NULL; pDev= pDev->next)
@@ -110,6 +116,8 @@ void PortList::QueryInterfaces()
     }
 
     pcap_freealldevs(alldevsp);
+
+    return STATUS_OK;
 }
 
 PortList::~PortList()

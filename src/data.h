@@ -47,6 +47,8 @@ class Data
 {
     std::atomic<bool> m_isRunning;
     std::atomic<bool> m_isPaused;
+    std::atomic<uint64_t> m_totalPausedUS;
+    std::atomic<uint64_t> m_pauseStartUS;
     std::atomic<bool> m_showWireStats;
     std::atomic<bool> m_showPortNames;
     std::atomic<bool> m_enableMouse;
@@ -76,6 +78,7 @@ class Data
 
     bool IsPaused();
     void Pause();
+    uint64_t GetActiveTimeMS(void);
 
     bool IsMACMe(MACAddress mac);
     bool IsIPv4Me(IPv4Address ipv4);

@@ -60,7 +60,7 @@ PageRaw::PageRaw(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
 
     m_pktView = PacketViewHex;
     m_windowMS = 1000;
-    m_chartStartTimeMS = (int64_t)(getTimeUS()/1000);
+    m_chartStartActiveMS = 0;
 }
 
 void PageRaw::DrawHeaders()
@@ -205,14 +205,11 @@ void PageRaw::DrawData()
 
             //Show elapsed time since the chart view was selected. The left
             //edge starts at zero and both edges advance as the window scrolls.
-            int64_t elapsedMS =
-                (int64_t)(getTimeUS()/1000) - m_chartStartTimeMS;
-            if(elapsedMS < 0)
-            {
-                elapsedMS = 0;
-            }
-            ch.xMinVal = elapsedMS;
-            ch.xMaxVal = elapsedMS + (int64_t)m_windowMS;
+            uint64_t activeMS = GetData().GetActiveTimeMS();
+            uint64_t elapsedMS = (activeMS > m_chartStartActiveMS) ?
+                activeMS - m_chartStartActiveMS : 0;
+            ch.xMinVal = (int64_t)elapsedMS;
+            ch.xMaxVal = (int64_t)elapsedMS + (int64_t)m_windowMS;
             ch.Draw(m_pWin, wireMbps.data(), ch.xIntervalCnt);
         }
     }
@@ -277,7 +274,7 @@ bool PageRaw::OnKeyPress(int ch)
         else if(m_pktView == PacketViewDecode)
         {
             m_pktView = PacketViewGraph;
-            m_chartStartTimeMS = (int64_t)(getTimeUS()/1000);
+            m_chartStartActiveMS = GetData().GetActiveTimeMS();
         }
         else if(m_pktView == PacketViewGraph)
         {

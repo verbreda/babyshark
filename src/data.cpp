@@ -63,6 +63,8 @@ Data::Data(const std::string& configFilePath)
 {
     m_isRunning = true;
     m_isPaused = false;
+    m_totalPausedUS = 0;
+    m_pauseStartUS = 0;
     m_showWireStats = false;
     m_showPortNames = true;
     m_enableMouse = true;
@@ -234,7 +236,43 @@ bool Data::IsPaused()
 
 void Data::Pause()
 {
-    m_isPaused = !m_isPaused;
+    uint64_t nowUS = getTimeUS();
+
+    if(m_isPaused.load())
+    {
+        uint64_t pauseStartUS = m_pauseStartUS.load();
+
+        if(nowUS > pauseStartUS)
+        {
+            m_totalPausedUS.fetch_add(nowUS - pauseStartUS);
+        }
+
+        m_pauseStartUS = 0;
+        m_isPaused = false;
+    }
+    else
+    {
+        m_pauseStartUS = nowUS;
+        m_isPaused = true;
+    }
+}
+
+uint64_t Data::GetActiveTimeMS(void)
+{
+    uint64_t nowUS = getTimeUS();
+    uint64_t pausedUS = m_totalPausedUS.load();
+
+    if(m_isPaused.load())
+    {
+        uint64_t pauseStartUS = m_pauseStartUS.load();
+
+        if(nowUS > pauseStartUS)
+        {
+            pausedUS += nowUS - pauseStartUS;
+        }
+    }
+
+    return (nowUS > pausedUS) ? (nowUS - pausedUS)/1000 : 0;
 }
 
 Status_t Data::LoadConfig(void)

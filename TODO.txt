@@ -152,26 +152,28 @@ HIGH - CORRECTNESS / CONCURRENCY
    locks and copies PktParser for every packet. Split the pcap-handle lock
    from the TX-definition lock; consider SPSC handoff or atomic counters.
 
-2. Statistics totals omit frames that fail to parse. (new)
-   src/data.cpp:156-177 - unsupportedPkts now exposes the count, but the
-   byte/packet totals and per-stream stats still only include frames where
-   Parse() succeeds or IsFragment() is true. Count the captured length
-   independently of the parse result so totals and bandwidth are complete.
+2. Unsupported frames are counted but still excluded from totals. (partially
+   resolved)
+   src/data.cpp:156-177 - unsupportedPkts now records frames where Parse()
+   fails and IsFragment() is false, but TotalPkts()/TotalDataBytes() and the
+   per-stream stats still only include frames that parse successfully or are
+   recognised fragments. Count the captured length independently of the
+   parse result so the interface totals and bandwidth match the wire, while
+   keeping UnsupportedPkts() as a diagnostic.
 
-3. Oversized or offload-aggregated frames are still dropped. (new)
+3. Oversized or offload-aggregated frames are counted but still dropped.
+   (partially resolved)
    src/port.cpp:568-600 - the receive path accepts only caplen <=
-   ETH_MAX_PKT_LEN_B (2048) even though the snap length is 65535, and it
-   consumes then discards anything larger. OversizePkts now exposes the
-   count, but the frame data is still lost. Jumbo frames, Linux loopback
-   frames (lo MTU is 65536) and frames still aggregated when the offload
-   ioctls fail are not logged or included in totals; OversizePkts now
-   reports them, but the frame data is still lost. The previous code
-   clamped them to ETH_MAX_PKT_LEN_B and still logged them.
-   The 2048 limit is the parser buffer, not "MTU + L2"; query SIOCGIFMTU
-   and compare against the real limit, or copy with MIN(caplen, buffer) and use
-   pcap_pkthdr::len for wire stats. Add a dropped/oversized counter. A
-   rejected frame also makes captureThread() take the idle poll/usleep path,
-   adding up to 50 ms of latency on backends without a selectable fd.
+   ETH_MAX_PKT_LEN_B (2048) and discards larger frames after incrementing
+   RxStats.OversizePkts(). Jumbo frames, Linux loopback frames (lo MTU is
+   65536) and frames still aggregated when the offload ioctls fail are not
+   logged or included in totals, and their data is lost. The previous code
+   clamped them to ETH_MAX_PKT_LEN_B and still logged them. The 2048 limit is
+   the parser buffer, not "MTU + L2"; query SIOCGIFMTU and compare against
+   the real limit, or copy with MIN(caplen, buffer) and use pcap_pkthdr::len
+   for wire stats. A rejected frame also makes captureThread() take the idle
+   poll/usleep path, adding up to 50 ms of latency on backends without a
+   selectable fd.
 
 MEDIUM - ROBUSTNESS / UX
 ------------------------

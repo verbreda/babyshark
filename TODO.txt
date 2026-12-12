@@ -43,6 +43,14 @@ COMPLETED
   ipv4_parser.cpp. First fragments therefore decode their UDP ports and
   stay Log-only because of the fragment guard above.
 
+- Per-stream history uses two wire-only rings instead of 10,000 ms bins.
+  src/pktstats.h:36-72, src/pktstats.cpp:64-278 - the 1 ms data array was
+  removed along with DataBandwidth()/PeakDataBandwidth() and their UI
+  rows. A 1,024-bin fine ring (1 ms) keeps the 100 ms chart zoom smooth,
+  while a 1,024-bin coarse ring (10 ms) covers the full ~10 s history and
+  the 3 s bandwidth window. Both rings are additive, copy correctly through
+  StreamItem, and cut per-instance history memory from ~160 KB to 16 KB.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -145,7 +153,7 @@ MEDIUM - ROBUSTNESS / UX
     rejected. Use pcap_datalink(m_pcap) when open, or defer validation.
 
 16. Wire-length stats always add a fixed 24 bytes. (new)
-    src/pktstats.cpp:104-118 - 8 preamble + 4 FCS + 12 IFG ignores
+    src/pktstats.cpp:129-139 - 8 preamble + 4 FCS + 12 IFG ignores
     VLAN/R-tag bytes that EthParser already knows about, and snaplen
     truncation means captured length is used instead of the original wire
     length. Pass per-packet overhead or pcap_pkthdr::len into AddToStats.

@@ -33,27 +33,43 @@ SOFTWARE.
 #include <mutex>
 #include <cstddef>
 
-#define BIN_CNT 10000 // one sum per ms for 10 s
+#define STATS_FINE_BIN_MS 1u
+#define STATS_FINE_BIN_CNT 1024u // ~1.024 s at 1 ms resolution
+#define STATS_COARSE_BIN_MS 10u
+#define STATS_COARSE_BIN_CNT 1024u // ~10.24 s at 10 ms resolution
+#define STATS_FINE_WINDOW_MS \
+    ((uint64_t)STATS_FINE_BIN_MS * STATS_FINE_BIN_CNT)
 
 class PktStats
 {
     mutable std::mutex m_mutex;
 
-    uint64_t m_sumsDataB[BIN_CNT];
-    uint64_t m_sumsWireB[BIN_CNT];
-    uint32_t m_lastBinIdx;
+    uint64_t m_fineSumsWireB[STATS_FINE_BIN_CNT];
+    uint64_t m_coarseSumsWireB[STATS_COARSE_BIN_CNT];
+    uint64_t m_lastFineBinNumber;
+    uint64_t m_lastCoarseBinNumber;
+    uint32_t m_lastFineBinIdx;
+    uint32_t m_lastCoarseBinIdx;
     uint64_t m_lastUpdateTimeMS;
     uint64_t m_lastRxTimeUS;
     uint64_t m_ageUS;
     uint64_t m_totalDataBytes;
     uint64_t m_totalWireBytes;
     uint64_t m_totalPkts;
-    uint64_t m_bpsDataLast;
-    uint64_t m_bpsDataPeak;
     uint64_t m_bpsWireLast;
     uint64_t m_bpsWirePeak;
 
     void updateTime(uint64_t currentTimeUS);
+
+    struct WireRing
+    {
+        const uint64_t *pSums;
+        uint32_t binMS;
+        uint32_t binCnt;
+        uint32_t lastIdx;
+    };
+
+    WireRing SelectWireRing(uint64_t windowMS) const;
 
     public:
 
@@ -94,18 +110,6 @@ class PktStats
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_ageUS/1000;
-    }
-
-    uint64_t PeakDataBandwidth(void) const
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_bpsDataPeak;
-    }
-
-    uint64_t DataBandwidth(void) const
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_bpsDataLast;
     }
 
     uint64_t PeakWireBandwidth(void) const

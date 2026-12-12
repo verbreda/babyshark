@@ -74,18 +74,10 @@ void PageStats::DrawData()
     mvwprintw(m_pWin, row++, COL_1, "%*" PRIu64, COL_1_WIDTH, GetData().Stats.TotalWireBytes());
 
 
-    mvwprintw(m_pWin, row, COL_0, "%s", "Data Bandwidth (bps)");
-    Base10ToSIStr(GetData().Stats.DataBandwidth(), tmpStr, sizeof(tmpStr));
-    mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
-
     mvwprintw(m_pWin, row, COL_0, "%s", "Wire Bandwidth (bps)");
     Base10ToSIStr(GetData().Stats.WireBandwidth(), tmpStr, sizeof(tmpStr));
     mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
 
-
-    mvwprintw(m_pWin, row, COL_0, "%s", "Peak Data Bandwidth (bps)");
-    Base10ToSIStr(GetData().Stats.PeakDataBandwidth(), tmpStr, sizeof(tmpStr));
-    mvwprintw(m_pWin, row++, COL_1, "%*s", COL_1_WIDTH, tmpStr);
 
     mvwprintw(m_pWin, row, COL_0, "%s", "Peak Wire Bandwidth (bps)");
     Base10ToSIStr(GetData().Stats.PeakWireBandwidth(), tmpStr, sizeof(tmpStr));

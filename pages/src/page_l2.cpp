@@ -258,28 +258,12 @@ std::string PageL2::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 }
                 break;
                 case COL_IDX_BW:
-                if(GetData().IsWireStats())
-                {
-                    Base10ToSIStr(pItem->WireBandwidth(), tmpStr, sizeof(tmpStr));
-                    str = std::string(tmpStr);
-                }
-                else
-                {
-                    Base10ToSIStr(pItem->DataBandwidth(), tmpStr, sizeof(tmpStr));
-                    str = std::string(tmpStr);
-                }
+                Base10ToSIStr(pItem->WireBandwidth(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
                 break;
                 case COL_IDX_PEAK_BW:
-                if(GetData().IsWireStats())
-                {
-                    Base10ToSIStr(pItem->PeakWireBandwidth(), tmpStr, sizeof(tmpStr));
-                    str = std::string(tmpStr);
-                }
-                else
-                {
-                    Base10ToSIStr(pItem->PeakDataBandwidth(), tmpStr, sizeof(tmpStr));
-                    str = std::string(tmpStr);
-                }
+                Base10ToSIStr(pItem->PeakWireBandwidth(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
                 break;
                 default:
                 break;

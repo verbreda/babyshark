@@ -42,17 +42,20 @@ PktStats::PktStats(const PktStats& other)
 {
     std::lock_guard<std::mutex> lock(other.m_mutex);
 
-    memcpy(m_sumsDataB, other.m_sumsDataB, sizeof(m_sumsDataB));
-    memcpy(m_sumsWireB, other.m_sumsWireB, sizeof(m_sumsWireB));
-    m_lastBinIdx = other.m_lastBinIdx;
+    memcpy(m_fineSumsWireB, other.m_fineSumsWireB,
+        sizeof(m_fineSumsWireB));
+    memcpy(m_coarseSumsWireB, other.m_coarseSumsWireB,
+        sizeof(m_coarseSumsWireB));
+    m_lastFineBinNumber = other.m_lastFineBinNumber;
+    m_lastCoarseBinNumber = other.m_lastCoarseBinNumber;
+    m_lastFineBinIdx = other.m_lastFineBinIdx;
+    m_lastCoarseBinIdx = other.m_lastCoarseBinIdx;
     m_lastUpdateTimeMS = other.m_lastUpdateTimeMS;
     m_lastRxTimeUS = other.m_lastRxTimeUS;
     m_ageUS = other.m_ageUS;
     m_totalDataBytes = other.m_totalDataBytes;
     m_totalWireBytes = other.m_totalWireBytes;
     m_totalPkts = other.m_totalPkts;
-    m_bpsDataLast = other.m_bpsDataLast;
-    m_bpsDataPeak = other.m_bpsDataPeak;
     m_bpsWireLast = other.m_bpsWireLast;
     m_bpsWirePeak = other.m_bpsWirePeak;
 }
@@ -61,21 +64,40 @@ void PktStats::ClearStats()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
 
-    memset(m_sumsDataB, 0, BIN_CNT*sizeof(uint64_t));
-    memset(m_sumsWireB, 0, BIN_CNT*sizeof(uint64_t));
-    m_lastBinIdx = 0;
+    memset(m_fineSumsWireB, 0, sizeof(m_fineSumsWireB));
+    memset(m_coarseSumsWireB, 0, sizeof(m_coarseSumsWireB));
     m_totalDataBytes = 0;
     m_totalWireBytes = 0;
     m_totalPkts = 0;
     m_ageUS = 0;
-    m_bpsDataLast = 0;
-    m_bpsDataPeak = 0;
     m_bpsWireLast = 0;
     m_bpsWirePeak = 0;
 
     uint64_t nowUS = getTimeUS();
+    uint64_t nowMS = nowUS/1000;
     m_lastRxTimeUS = nowUS;
-    m_lastUpdateTimeMS = nowUS/1000;
+    m_lastUpdateTimeMS = nowMS;
+    m_lastFineBinNumber = nowMS / STATS_FINE_BIN_MS;
+    m_lastCoarseBinNumber = nowMS / STATS_COARSE_BIN_MS;
+    m_lastFineBinIdx = m_lastFineBinNumber % STATS_FINE_BIN_CNT;
+    m_lastCoarseBinIdx = m_lastCoarseBinNumber % STATS_COARSE_BIN_CNT;
+}
+
+static void ClearAdvancedBins(uint64_t *pSums, uint32_t binCnt,
+    uint32_t &lastIdx, uint64_t binsAdvanced, uint32_t newIdx)
+{
+    if(binsAdvanced >= binCnt)
+    {
+        memset(pSums, 0, binCnt*sizeof(uint64_t));
+        lastIdx = newIdx;
+        return;
+    }
+
+    for(uint64_t i = 0; i < binsAdvanced; i++)
+    {
+        lastIdx = (lastIdx + 1) % binCnt;
+        pSums[lastIdx] = 0;
+    }
 }
 
 void PktStats::updateTime(uint64_t currentTimeUS)
@@ -84,15 +106,18 @@ void PktStats::updateTime(uint64_t currentTimeUS)
 
     if(nowMS > m_lastUpdateTimeMS)
     {
-        uint64_t elapsedMS = nowMS - m_lastUpdateTimeMS;
-        uint64_t binsToClear = (elapsedMS > BIN_CNT) ? BIN_CNT : elapsedMS;
+        uint64_t fineBinNumber = nowMS / STATS_FINE_BIN_MS;
+        uint64_t coarseBinNumber = nowMS / STATS_COARSE_BIN_MS;
 
-        for(uint64_t i = 0; i < binsToClear; i++)
-        {
-            m_lastBinIdx = (m_lastBinIdx + 1) % BIN_CNT;
-            m_sumsDataB[m_lastBinIdx] = 0;
-            m_sumsWireB[m_lastBinIdx] = 0;
-        }
+        ClearAdvancedBins(m_fineSumsWireB, STATS_FINE_BIN_CNT,
+            m_lastFineBinIdx, fineBinNumber - m_lastFineBinNumber,
+            fineBinNumber % STATS_FINE_BIN_CNT);
+        m_lastFineBinNumber = fineBinNumber;
+
+        ClearAdvancedBins(m_coarseSumsWireB, STATS_COARSE_BIN_CNT,
+            m_lastCoarseBinIdx, coarseBinNumber - m_lastCoarseBinNumber,
+            coarseBinNumber % STATS_COARSE_BIN_CNT);
+        m_lastCoarseBinNumber = coarseBinNumber;
 
         m_lastUpdateTimeMS = nowMS;
     }
@@ -108,14 +133,38 @@ void PktStats::AddToStats(uint32_t pktLenB)
     uint64_t nowUS = getTimeUS();
     updateTime(nowUS);
 
-    m_sumsDataB[m_lastBinIdx] += pktLenB;
     m_totalDataBytes += pktLenB;
 
     pktLenB += (8 + 4 + 12);
-    m_sumsWireB[m_lastBinIdx] += pktLenB;
+    m_fineSumsWireB[m_lastFineBinIdx] += pktLenB;
+    m_coarseSumsWireB[m_lastCoarseBinIdx] += pktLenB;
     m_totalWireBytes += pktLenB;
     m_totalPkts++;
     m_lastRxTimeUS = nowUS;
+}
+
+PktStats::WireRing PktStats::SelectWireRing(uint64_t windowMS) const
+{
+    WireRing ring;
+
+    // The fine ring preserves 1 ms resolution for short zoom windows.
+    // Longer windows use the coarse ring so the full history fits.
+    if(windowMS <= STATS_FINE_WINDOW_MS)
+    {
+        ring.pSums = m_fineSumsWireB;
+        ring.binMS = STATS_FINE_BIN_MS;
+        ring.binCnt = STATS_FINE_BIN_CNT;
+        ring.lastIdx = m_lastFineBinIdx;
+    }
+    else
+    {
+        ring.pSums = m_coarseSumsWireB;
+        ring.binMS = STATS_COARSE_BIN_MS;
+        ring.binCnt = STATS_COARSE_BIN_CNT;
+        ring.lastIdx = m_lastCoarseBinIdx;
+    }
+
+    return ring;
 }
 
 void PktStats::GetWireMbps(double *pArrMbps, uint32_t cnt, uint64_t windowMS) const
@@ -132,10 +181,19 @@ void PktStats::GetWireMbps(double *pArrMbps, uint32_t cnt, uint64_t windowMS) co
 
     std::lock_guard<std::mutex> lock(m_mutex);
 
-    // A window may not divide evenly into the requested number of points.
-    // Hand each point its fractional share of the most recent bins.
-    uint64_t binsToScan = (windowMS < BIN_CNT) ? windowMS : BIN_CNT;
-    double binsPerCnt = (double)windowMS / (double)cnt;
+    WireRing ring = SelectWireRing(windowMS);
+
+    // Convert the window from milliseconds to ring bins. Each bin holds
+    // binMS milliseconds, so a point that partially covers a bin weights
+    // that bin's byte count by the overlap.
+    uint64_t binsToScan = (windowMS + ring.binMS - 1) / ring.binMS;
+
+    if(binsToScan > ring.binCnt)
+    {
+        binsToScan = ring.binCnt;
+    }
+
+    double binsPerCnt = ((double)windowMS / (double)ring.binMS) / (double)cnt;
     double pointsPerS = 1000.0 * (double)cnt / (double)windowMS;
 
     for(uint32_t i = 0; i < cnt; i++)
@@ -156,8 +214,9 @@ void PktStats::GetWireMbps(double *pArrMbps, uint32_t cnt, uint64_t windowMS) co
 
             if(overlap > 0.0)
             {
-                uint32_t binIdx = (m_lastBinIdx + BIN_CNT - binOffset) % BIN_CNT;
-                bytesPerCnt += (double)m_sumsWireB[binIdx] * overlap;
+                uint32_t binIdx =
+                    (ring.lastIdx + ring.binCnt - binOffset) % ring.binCnt;
+                bytesPerCnt += (double)ring.pSums[binIdx] * overlap;
             }
         }
 
@@ -176,33 +235,32 @@ void PktStats::UpdateBandwidth(uint32_t windowMS)
     uint64_t nowUS = getTimeUS();
     updateTime(nowUS);
 
+    WireRing ring = SelectWireRing(windowMS);
+
     //Get one bin before the current one
-    uint32_t binIdx = (m_lastBinIdx == 0) ?  BIN_CNT-1 : m_lastBinIdx -1;
-    uint64_t sumData = 0;
+    uint32_t binIdx = (ring.lastIdx == 0) ?
+        ring.binCnt-1 : ring.lastIdx -1;
     uint64_t sumWire = 0;
-    uint32_t binsToScan = (windowMS < BIN_CNT) ? windowMS : BIN_CNT;
+    uint64_t binsToScan = (windowMS + ring.binMS - 1) / ring.binMS;
+
+    if(binsToScan > ring.binCnt)
+    {
+        binsToScan = ring.binCnt;
+    }
 
     //Add the sums working from most recent to oldest
-    for (uint32_t i = 0; i < binsToScan; i++)
+    for (uint64_t i = 0; i < binsToScan; i++)
     {
-        sumData += m_sumsDataB[binIdx];
-        sumWire += m_sumsWireB[binIdx];
+        sumWire += ring.pSums[binIdx];
 
         if(binIdx == 0)
         {
-            binIdx = BIN_CNT-1;
+            binIdx = ring.binCnt-1;
         }
         else
         {
             binIdx--;
         }
-    }
-
-    m_bpsDataLast = 1000ull * sumData * 8ull / (uint64_t)windowMS;
-
-    if(m_bpsDataLast > m_bpsDataPeak)
-    {
-        m_bpsDataPeak = m_bpsDataLast;
     }
 
     m_bpsWireLast = 1000ull * sumWire * 8ull / (uint64_t)windowMS;

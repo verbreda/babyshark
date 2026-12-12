@@ -59,7 +59,6 @@ struct Chart
     uint32_t xIntervalCnt;
     int64_t xMinVal;
     int64_t xMaxVal;
-    int64_t xIntervalVal;
     
     std::string yTitle;
     uint32_t yTitleCol;
@@ -87,7 +86,7 @@ struct Chart
         std::string yTitle,
         uint32_t startRow, uint32_t startCol, uint32_t rows, uint32_t cols);
 
-    void Draw(WINDOW *pWin, uint64_t startTimeMS, double *pSeries, uint32_t seriesCnt);
+    void Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt);
 };
 
 

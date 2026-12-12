@@ -200,15 +200,12 @@ void PageRaw::DrawData()
 
             //Draw graph
             std::vector<double> wireMbps(ch.xIntervalCnt, 0.0);
-            uint64_t lastUpdateMS = pItem->GetLastUpdateTimeMS();
             pItem->GetWireMbps(wireMbps.data(), ch.xIntervalCnt, m_windowMS);
 
-            int64_t xMaxVal = (int64_t)lastUpdateMS;
-            int64_t xMinVal = xMaxVal - (int64_t)m_windowMS;
-            ch.xMaxVal = (xMaxVal > 0) ? xMaxVal : 0;
-            ch.xMinVal = (xMinVal > 0) ? xMinVal : 0;
-            ch.xIntervalVal = (m_windowMS > 9) ? (int64_t)(m_windowMS/10) : 1;
-            ch.Draw(m_pWin, lastUpdateMS, wireMbps.data(), ch.xIntervalCnt);
+            //Label the x-axis relative to the start of the displayed window.
+            ch.xMinVal = 0;
+            ch.xMaxVal = (int64_t)m_windowMS;
+            ch.Draw(m_pWin, wireMbps.data(), ch.xIntervalCnt);
         }
     }
     else

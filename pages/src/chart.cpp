@@ -207,11 +207,10 @@ Chart::Chart(
 
     xMinVal = 0;
     xMaxVal = 0;
-    xIntervalVal = 1;
 }
 
 
-void Chart::Draw(WINDOW *pWin, uint64_t startTimeMS, double *pSeries, uint32_t seriesCnt)
+void Chart::Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt)
 {
     int32_t plotTopRow = (int32_t)plotBottomRow - (int32_t)plotRows;
     if(plotTopRow < 0)
@@ -271,27 +270,24 @@ void Chart::Draw(WINDOW *pWin, uint64_t startTimeMS, double *pSeries, uint32_t s
         }
     }
 
-    //Draw x labels, anchored to the timestamp of the newest sample
+    //Draw x labels, spread across the configured relative range.
+    //The axis always starts at xMinVal (normally 0) and ends at xMaxVal.
 
     int32_t c = (int32_t)plotLeftCol;
 
-    int64_t intervalVal = (xIntervalVal > 0) ? xIntervalVal : 1;
-    int64_t firstXVal = (int64_t)startTimeMS -
-        ((int64_t)xIntervalCnt - 1) * intervalVal;
+    int64_t xSpan = (xMaxVal > xMinVal) ? (xMaxVal - xMinVal) : 0;
+    uint32_t xDiv = (xIntervalCnt > 1) ? (xIntervalCnt - 1) : 1;
 
     for(uint32_t i = 0; i < xIntervalCnt; i++)
     {
         if(i % 5 == 0)
         {
             int64_t labelCol = (int64_t)c - 2;
-            int64_t xVal = firstXVal + (int64_t)i * intervalVal;
+            int64_t xVal = xMinVal +
+                (xSpan * (int64_t)i) / (int64_t)xDiv;
             if(labelCol < 0)
             {
                 labelCol = 0;
-            }
-            if(xVal < 0)
-            {
-                xVal = 0;
             }
             mvwaddch(pWin, xAxisRow, c, ACS_PLUS);
             mvwprintw(pWin, xLabelRow, (int)labelCol, "%lld", (long long)xVal);

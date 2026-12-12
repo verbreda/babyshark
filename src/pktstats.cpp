@@ -295,7 +295,11 @@ void Base10ToSIStr(uint64_t cnt, char *siStr, size_t size)
         return;
     }
 
-    if(cnt >= 1000000000ull)
+    if(cnt >= 1000000000000ull)
+    {
+        snprintf(siStr, size, "%3.2f T", (double)cnt/1000000000000.0);
+    }
+    else if(cnt >= 1000000000ull)
     {
         snprintf(siStr, size, "%3.2f G", (double)cnt/1000000000.0);
     }
@@ -303,10 +307,10 @@ void Base10ToSIStr(uint64_t cnt, char *siStr, size_t size)
     {
         snprintf(siStr, size, "%3.2f M", (double)cnt/1000000.0);
     }
-    /*else if(cnt >= 1000ull)
+    else if(cnt >= 1000ull)
     {
         snprintf(siStr, size, "%3.2f k", (double)cnt/1000.0);
-    }*/
+    }
     else
     {
         snprintf(siStr, size, "%" PRIu64, cnt);

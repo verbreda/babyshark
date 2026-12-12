@@ -34,69 +34,49 @@ SOFTWARE.
 
 #define COL_IDX_ID 0
 #define COL_IDX_NAME 1
-#define COL_IDX_RX_BYTES 2
-#define COL_IDX_TX_BYTES 3
-#define COL_IDX_RX_PKTS 4
-#define COL_IDX_TX_PKTS 5
-#define COL_IDX_RX_BW 6
-#define COL_IDX_TX_BW 7
-#define COL_IDX_RX_OVERSIZE 8
-#define COL_IDX_RX_UNSUPPORTED 9
+#define COL_IDX_DIR 2
+#define COL_IDX_BYTES 3
+#define COL_IDX_PKTS 4
+#define COL_IDX_BW 5
+#define COL_IDX_RX_OVERSIZE 6
+#define COL_IDX_RX_UNSUPPORTED 7
 
 #define COL_WIDTH_ID 2
 #define COL_WIDTH_NAME IFNAMSIZ
-#define COL_WIDTH_RX_BYTES 8
-#define COL_WIDTH_TX_BYTES 8
-#define COL_WIDTH_RX_PKTS 7
-#define COL_WIDTH_TX_PKTS 7
-#define COL_WIDTH_RX_BW 8
-#define COL_WIDTH_TX_BW 8
-#define COL_WIDTH_RX_OVERSIZE 6
-#define COL_WIDTH_RX_UNSUPPORTED 6
+#define COL_WIDTH_DIR 3
+#define COL_WIDTH_BYTES 9
+#define COL_WIDTH_PKTS 9
+#define COL_WIDTH_BW 9
+#define COL_WIDTH_RX_OVERSIZE 9
+#define COL_WIDTH_RX_UNSUPPORTED 9
 
 
-// Ten columns: 76 cells of content plus nine 2-column gaps (94 columns).
-// This page is wider than the 80-column L2/L3 layouts because it includes
-// the RX error counters.
+// Eight columns: 66 cells of content plus seven 2-column gaps (80 columns).
+// RX and TX are separate rows per interface so the numeric columns can be
+// nine wide while keeping the page at the L2/L3 80-column width.
 
 
-// Format a cumulative packet/error counter in at most six columns. Raw
-// values are used below one million; larger counts switch to a whole-number
-// SI suffix so cumulative interface totals never overflow their column.
-static void FormatCount(uint64_t cnt, char *buf, size_t size)
+
+static const std::string g_colHeaders1[] =
 {
-    if(cnt < 1000000ull)
-    {
-        snprintf(buf, size, "%" PRIu64, cnt);
-    }
-    else if(cnt < 1000000000ull)
-    {
-        snprintf(buf, size, "%.0f M", (double)cnt / 1000000.0);
-    }
-    else if(cnt < 1000000000000ull)
-    {
-        snprintf(buf, size, "%.0f G", (double)cnt / 1000000000.0);
-    }
-    else
-    {
-        snprintf(buf, size, "%.0f T", (double)cnt / 1000000000000.0);
-    }
-}
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+};
 
-
-#define COL_WIDTH_DEFS 20
-#define COL_DEFS_START (m_pageCols-COL_WIDTH_DEFS-1)
-
-static const std::string g_colHeaders[] =
+static const std::string g_colHeaders2[] =
 {
     "Id",
     "Interface",
-    "RX Bytes",
-    "TX Bytes",
-    "RX Pkts",
-    "TX Pkts",
-    "RX BW",
-    "TX BW",
+    "Dir",
+    "Bytes",
+    "Pkts",
+    "BW",
     "Oversz",
     "Unsup"
 };
@@ -105,12 +85,10 @@ static const uint32_t g_colWidths[] =
 {
     COL_WIDTH_ID,
     COL_WIDTH_NAME,
-    COL_WIDTH_RX_BYTES,
-    COL_WIDTH_TX_BYTES,
-    COL_WIDTH_RX_PKTS,
-    COL_WIDTH_TX_PKTS,
-    COL_WIDTH_RX_BW,
-    COL_WIDTH_TX_BW,
+    COL_WIDTH_DIR,
+    COL_WIDTH_BYTES,
+    COL_WIDTH_PKTS,
+    COL_WIDTH_BW,
     COL_WIDTH_RX_OVERSIZE,
     COL_WIDTH_RX_UNSUPPORTED
 };
@@ -120,9 +98,7 @@ static const Align g_colAlign[] =
 {
     AlignRight,
     AlignLeft,
-    AlignRight,
-    AlignRight,
-    AlignRight,
+    AlignLeft,
     AlignRight,
     AlignRight,
     AlignRight,
@@ -157,12 +133,17 @@ Align PageStats::GetColumnAlignment(uint32_t colIdx)
 
 std::string PageStats::GetColumnHeader1(uint32_t colIdx)
 {
-    return g_colHeaders[colIdx];
+    return g_colHeaders1[colIdx];
+}
+
+std::string PageStats::GetColumnHeader2(uint32_t colIdx)
+{
+    return g_colHeaders2[colIdx];
 }
 
 uint32_t PageStats::GetColumnCount(void)
 {
-    return 10;
+    return 8;
 }
 
 uint32_t PageStats::GetRowCount(void)
@@ -170,6 +151,11 @@ uint32_t PageStats::GetRowCount(void)
     return GetData().Ports.size();
 }
 
+
+uint32_t PageStats::GetRowsPerEntry(void)
+{
+    return 2;
+}
 
 
 std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
@@ -183,59 +169,90 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
     PortPCAP *pEntry = GetData().Ports.at(entryIdx);
     if(pEntry != NULL)
     {
-        switch(col)
+        if(line == 0)
         {
-            case COL_IDX_ID:
-            str = std::to_string(entryIdx);
-            break;
+            switch(col)
+            {
+                case COL_IDX_ID:
+                str = std::to_string(entryIdx);
+                break;
 
-            case COL_IDX_NAME:
-            str = std::string(pEntry->ifName);
-            break;
+                case COL_IDX_NAME:
+                str = std::string(pEntry->ifName);
+                break;
 
-            case COL_IDX_RX_BYTES:
-            Base10ToSIStr(pEntry->RxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_DIR:
+                str = "RX";
+                break;
 
-            case COL_IDX_TX_BYTES:
-            Base10ToSIStr(pEntry->TxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_BYTES:
+                Base10ToSIStr(pEntry->RxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
 
-            case COL_IDX_RX_PKTS:
-            Base10ToSIStr(pEntry->RxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_PKTS:
+                Base10ToSIStr(pEntry->RxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
 
-            case COL_IDX_TX_PKTS:
-            Base10ToSIStr(pEntry->TxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_BW:
+                Base10ToSIStr(pEntry->RxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
 
-            case COL_IDX_RX_BW:
-            Base10ToSIStr(pEntry->RxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_RX_OVERSIZE:
+                Base10ToSIStr(pEntry->RxStats.OversizePkts(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
 
-            case COL_IDX_TX_BW:
-            Base10ToSIStr(pEntry->TxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_RX_UNSUPPORTED:
+                Base10ToSIStr(pEntry->RxStats.UnsupportedPkts(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
 
-            case COL_IDX_RX_OVERSIZE:
-            FormatCount(pEntry->RxStats.OversizePkts(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                default:
+                break;
+            };
+        }
+        else
+        {
+            switch(col)
+            {
+                case COL_IDX_ID:
+                break;
 
-            case COL_IDX_RX_UNSUPPORTED:
-            FormatCount(pEntry->RxStats.UnsupportedPkts(), tmpStr, sizeof(tmpStr));
-            str = std::string(tmpStr);
-            break;
+                case COL_IDX_NAME:
+                break;
 
-            default:
-            break;
-        };
+                case COL_IDX_DIR:
+                str = "TX";
+                break;
+
+                case COL_IDX_BYTES:
+                Base10ToSIStr(pEntry->TxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
+
+                case COL_IDX_PKTS:
+                Base10ToSIStr(pEntry->TxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
+
+                case COL_IDX_BW:
+                Base10ToSIStr(pEntry->TxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
+                str = std::string(tmpStr);
+                break;
+
+                case COL_IDX_RX_OVERSIZE:
+                break;
+
+                case COL_IDX_RX_UNSUPPORTED:
+                break;
+
+                default:
+                break;
+            };
+        }
     }
 
     return str;
@@ -244,7 +261,7 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
 
 uint32_t PageStats::GetHeaderCount(void)
 {
-    return 1;
+    return 2;
 }
 
 
@@ -327,6 +344,6 @@ bool PageStats::OnMouseEvent(MEVENT event)
             return true;
         }
     }
-    
+
     return false;
 }

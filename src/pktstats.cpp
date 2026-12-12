@@ -58,6 +58,8 @@ PktStats::PktStats(const PktStats& other)
     m_totalPkts = other.m_totalPkts;
     m_bpsWireLast = other.m_bpsWireLast;
     m_bpsWirePeak = other.m_bpsWirePeak;
+    m_oversizePkts = other.m_oversizePkts;
+    m_unsupportedPkts = other.m_unsupportedPkts;
 }
 
 void PktStats::ClearStats()
@@ -69,6 +71,8 @@ void PktStats::ClearStats()
     m_totalDataBytes = 0;
     m_totalWireBytes = 0;
     m_totalPkts = 0;
+    m_oversizePkts = 0;
+    m_unsupportedPkts = 0;
     m_ageUS = 0;
     m_bpsWireLast = 0;
     m_bpsWirePeak = 0;
@@ -141,6 +145,18 @@ void PktStats::AddToStats(uint32_t pktLenB)
     m_totalWireBytes += wireLenB;
     m_totalPkts++;
     m_lastRxTimeUS = nowUS;
+}
+
+void PktStats::AddOversizePkt()
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_oversizePkts++;
+}
+
+void PktStats::AddUnsupportedPkt()
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_unsupportedPkts++;
 }
 
 PktStats::WireRing PktStats::SelectWireRing(uint64_t windowMS) const

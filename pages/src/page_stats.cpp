@@ -40,6 +40,8 @@ SOFTWARE.
 #define COL_IDX_TX_PKTS 5
 #define COL_IDX_RX_BW 6
 #define COL_IDX_TX_BW 7
+#define COL_IDX_RX_OVERSIZE 8
+#define COL_IDX_RX_UNSUPPORTED 9
 
 #define COL_WIDTH_ID 2
 #define COL_WIDTH_NAME IFNAMSIZ
@@ -49,6 +51,37 @@ SOFTWARE.
 #define COL_WIDTH_TX_PKTS 7
 #define COL_WIDTH_RX_BW 8
 #define COL_WIDTH_TX_BW 8
+#define COL_WIDTH_RX_OVERSIZE 6
+#define COL_WIDTH_RX_UNSUPPORTED 6
+
+
+// Ten columns: 76 cells of content plus nine 2-column gaps (94 columns).
+// This page is wider than the 80-column L2/L3 layouts because it includes
+// the RX error counters.
+
+
+// Format a cumulative packet/error counter in at most six columns. Raw
+// values are used below one million; larger counts switch to a whole-number
+// SI suffix so cumulative interface totals never overflow their column.
+static void FormatCount(uint64_t cnt, char *buf, size_t size)
+{
+    if(cnt < 1000000ull)
+    {
+        snprintf(buf, size, "%" PRIu64, cnt);
+    }
+    else if(cnt < 1000000000ull)
+    {
+        snprintf(buf, size, "%.0f M", (double)cnt / 1000000.0);
+    }
+    else if(cnt < 1000000000000ull)
+    {
+        snprintf(buf, size, "%.0f G", (double)cnt / 1000000000.0);
+    }
+    else
+    {
+        snprintf(buf, size, "%.0f T", (double)cnt / 1000000000000.0);
+    }
+}
 
 
 #define COL_WIDTH_DEFS 20
@@ -63,7 +96,9 @@ static const std::string g_colHeaders[] =
     "RX Pkts",
     "TX Pkts",
     "RX BW",
-    "TX BW"
+    "TX BW",
+    "Oversz",
+    "Unsup"
 };
 
 static const uint32_t g_colWidths[] =
@@ -75,7 +110,9 @@ static const uint32_t g_colWidths[] =
     COL_WIDTH_RX_PKTS,
     COL_WIDTH_TX_PKTS,
     COL_WIDTH_RX_BW,
-    COL_WIDTH_TX_BW
+    COL_WIDTH_TX_BW,
+    COL_WIDTH_RX_OVERSIZE,
+    COL_WIDTH_RX_UNSUPPORTED
 };
 
 
@@ -83,6 +120,8 @@ static const Align g_colAlign[] =
 {
     AlignRight,
     AlignLeft,
+    AlignRight,
+    AlignRight,
     AlignRight,
     AlignRight,
     AlignRight,
@@ -123,7 +162,7 @@ std::string PageStats::GetColumnHeader1(uint32_t colIdx)
 
 uint32_t PageStats::GetColumnCount(void)
 {
-    return 8;
+    return 10;
 }
 
 uint32_t PageStats::GetRowCount(void)
@@ -181,6 +220,16 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
 
             case COL_IDX_TX_BW:
             Base10ToSIStr(pEntry->TxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
+            str = std::string(tmpStr);
+            break;
+
+            case COL_IDX_RX_OVERSIZE:
+            FormatCount(pEntry->RxStats.OversizePkts(), tmpStr, sizeof(tmpStr));
+            str = std::string(tmpStr);
+            break;
+
+            case COL_IDX_RX_UNSUPPORTED:
+            FormatCount(pEntry->RxStats.UnsupportedPkts(), tmpStr, sizeof(tmpStr));
             str = std::string(tmpStr);
             break;
 

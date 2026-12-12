@@ -161,6 +161,14 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
         Status_t status = parser.Parse(pPacket, packetLen);
         bool isFragment = parser.IsFragment();
 
+        // Frames that are neither fully parsed nor a recognised IP fragment
+        // are unsupported. They are still omitted from the byte/packet
+        // totals, but the interface page reports them separately.
+        if((status != STATUS_OK) && !isFragment)
+        {
+            pPort->RxStats.AddUnsupportedPkt();
+        }
+
         //Fragments are logged as individual frames even when a transport
         //header is incomplete. Only fully parsed, non-fragment packets are
         //eligible for stream matching and higher-level protocol tracking.

@@ -578,16 +578,23 @@ uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
     {
         /* Grab a packet -- if we disabled rx offload on NIC and set immediate mode, this
         should only ever return one packet of up to MTU+L2 headers size and in this case the 
-        len should always equal caplen
+        len should always equal caplen. Frames that still exceed the parser buffer are
+        counted as oversize and dropped.
         */
         int rc = pcap_next_ex(m_pcap, &pHeader, &pBuf);
 
-        if ((rc == 1) && (pHeader != NULL) && (pBuf != NULL) && 
-        (pHeader->caplen > 0) && (pHeader->caplen <= ETH_MAX_PKT_LEN_B))
+        if ((rc == 1) && (pHeader != NULL) && (pBuf != NULL))
         {
-            memcpy(pBuffer, pBuf, pHeader->caplen);
-            *pTS = pHeader->ts;
-            ret = (uint32_t)pHeader->caplen;
+            if(pHeader->caplen > ETH_MAX_PKT_LEN_B)
+            {
+                RxStats.AddOversizePkt();
+            }
+            else if(pHeader->caplen > 0)
+            {
+                memcpy(pBuffer, pBuf, pHeader->caplen);
+                *pTS = pHeader->ts;
+                ret = (uint32_t)pHeader->caplen;
+            }
         }
     }
 

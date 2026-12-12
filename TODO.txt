@@ -113,6 +113,16 @@ COMPLETED
   not aggregated. Capture rejects any frame larger than ETH_MAX_PKT_LEN_B
   (src/port.cpp:568-596); see open item 3 for the data-loss caveat.
 
+- Per-interface RX error counters are exposed. (new)
+  src/pktstats.h:69-70,90-91,121-133 adds m_oversizePkts/m_unsupportedPkts
+  with AddOversizePkt()/AddUnsupportedPkt() and read accessors; both are
+  cleared and copied with the rest of PktStats. src/port.cpp:586-592 counts
+  frames whose caplen exceeds ETH_MAX_PKT_LEN_B as oversize, and
+  src/data.cpp:167-170 counts frames that Parse() rejects and that are not
+  recognised fragments as unsupported. PageStats
+  (pages/src/page_stats.cpp:43-96,221-230) adds the Oversz/Unsup columns,
+  formatted to fit six columns.
+
 - pcap activation failures no longer leave a half-open handle. (was #4)
   src/port.cpp:299-311 - a negative pcap_activate() result closes the
   pcap_t and clears m_pcap before returning. A retry no longer reports
@@ -142,20 +152,21 @@ HIGH - CORRECTNESS / CONCURRENCY
    locks and copies PktParser for every packet. Split the pcap-handle lock
    from the TX-definition lock; consider SPSC handoff or atomic counters.
 
-2. Statistics omit frames that fail to parse. (new)
-   src/data.cpp:163-176 - per-interface RX stats and per-stream stats are
-   only updated when Parse() succeeds or IsFragment() is true, so malformed
-   or unsupported frames are missing from the new Stats page and per-stream
-   totals. Count the captured length independently of the parse result and
-   track a parse-error counter.
+2. Statistics totals omit frames that fail to parse. (new)
+   src/data.cpp:156-177 - unsupportedPkts now exposes the count, but the
+   byte/packet totals and per-stream stats still only include frames where
+   Parse() succeeds or IsFragment() is true. Count the captured length
+   independently of the parse result so totals and bandwidth are complete.
 
-3. Oversized or offload-aggregated frames are dropped silently. (new)
-   src/port.cpp:568-596 - the receive path accepts only caplen <=
+3. Oversized or offload-aggregated frames are still dropped. (new)
+   src/port.cpp:568-600 - the receive path accepts only caplen <=
    ETH_MAX_PKT_LEN_B (2048) even though the snap length is 65535, and it
-   consumes then discards anything larger. Jumbo frames, Linux loopback
+   consumes then discards anything larger. OversizePkts now exposes the
+   count, but the frame data is still lost. Jumbo frames, Linux loopback
    frames (lo MTU is 65536) and frames still aggregated when the offload
-   ioctls fail disappear without being logged, counted or reported; the
-   previous code clamped them to ETH_MAX_PKT_LEN_B and still logged them.
+   ioctls fail are not logged or included in totals; OversizePkts now
+   reports them, but the frame data is still lost. The previous code
+   clamped them to ETH_MAX_PKT_LEN_B and still logged them.
    The 2048 limit is the parser buffer, not "MTU + L2"; query SIOCGIFMTU
    and compare against the real limit, or copy with MIN(caplen, buffer) and use
    pcap_pkthdr::len for wire stats. Add a dropped/oversized counter. A
@@ -171,7 +182,8 @@ MEDIUM - ROBUSTNESS / UX
    ("100.00 M") and 9 near the rounding boundary ("1000.00 M" at
    999,999,999), while COL_WIDTH_RX_PKTS/TX_PKTS are 7; TableDef's %*s does
    not truncate, so counters at >=100 million still overrun the next column.
-   Use a compact count formatter or widen the two columns.
+   The new error counters use a compact FormatCount() that fits six columns;
+   apply the same formatter to RX/TX Pkts or widen those columns.
 
 5. Per-interface bandwidth is tied to drawing the Stats page. (new)
    pages/src/page_stats.cpp:223-231 calls Ports.UpdateStats() on every draw,
@@ -309,7 +321,9 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
     the RX/TX byte columns always show data bytes regardless of the global
     wire/data toggle; the page handles only KEY_UP/KEY_DOWN (Home/End/Page
     keys work on the other tables); and interface counters survive
-    PortClose()/PortOpen() but reset on [R] reload. Document or make these
+    PortClose()/PortOpen() but reset on [R] reload. The two new error
+    columns also grow the table to 94 columns, so it no longer fits the
+    80-column layout used by the L2/L3 pages. Document or make these
     consistent.
 
 RECOMMENDED ORDER

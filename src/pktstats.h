@@ -66,6 +66,8 @@ class PktStats
     uint64_t m_totalPkts;
     uint64_t m_bpsWireLast;
     uint64_t m_bpsWirePeak;
+    uint64_t m_oversizePkts;
+    uint64_t m_unsupportedPkts;
 
     void updateTime(uint64_t currentTimeUS);
 
@@ -85,6 +87,8 @@ class PktStats
     PktStats(const PktStats& other);
 
     void AddToStats(uint32_t pktLenB);
+    void AddOversizePkt();
+    void AddUnsupportedPkt();
     void ClearStats();
     void UpdateBandwidth(uint32_t windowMS);
 
@@ -112,6 +116,18 @@ class PktStats
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_totalPkts;
+    }
+
+    uint64_t OversizePkts() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_oversizePkts;
+    }
+
+    uint64_t UnsupportedPkts() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_unsupportedPkts;
     }
 
     uint64_t AgeMS() const

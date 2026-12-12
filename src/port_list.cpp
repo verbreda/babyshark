@@ -45,6 +45,22 @@ void PortList::CloseAll()
     }
 }
 
+
+void PortList::UpdateStats(void)
+{
+    for(auto it = begin(); it != end(); it++)
+    {
+        if((*it)->isActive)
+        {
+            (*it)->RxStats.UpdateBandwidth(1000);
+        }
+        if((*it)->isTxActive)
+        {
+            (*it)->TxStats.UpdateBandwidth(1000);
+        }
+    }
+}
+
 Status_t PortList::QueryInterfaces()
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);

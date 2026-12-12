@@ -31,11 +31,25 @@ SOFTWARE.
 #include "data.h"
 
 
-class PageStats : public PageBase
+class PageStats : public PageBase, TableDef
 {
 public:
     PageStats(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data);
     void DrawHeaders() override;
     void DrawData() override;
+    bool OnKeyPress(int ch) override;
+    bool OnMouseEvent(MEVENT event) override;
+
+    uint32_t GetColumnCount(void);
+    uint32_t GetRowCount(void);
+    std::string GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col);
+    uint32_t GetHeaderCount(void);
+    ThemeColor GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t col);
+    uint32_t GetColumnWidth(uint32_t colIdx);
+    Align GetColumnAlignment(uint32_t colIdx);
+    std::string GetColumnHeader1(uint32_t colIdx);
+    int32_t GetSelectedIdx(void);
+
+    void Resize(uint32_t rows, uint32_t cols) override;
 };
 #endif

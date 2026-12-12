@@ -84,7 +84,7 @@ class PktStats
     PktStats();
     PktStats(const PktStats& other);
 
-    void AddToStats(uint32_t pktLenB, uint32_t wireLenB);
+    void AddToStats(uint32_t pktLenB);
     void ClearStats();
     void UpdateBandwidth(uint32_t windowMS);
 

@@ -40,6 +40,7 @@ SOFTWARE.
 #include "pkt_parser.h"
 #include "pkt_defs.h"
 #include <atomic>
+#include <pktstats.h>
 
 // Transmit threads are bounded by the CPU capacity of the machine this
 // binary is running on (hardware_concurrency() can return 0 on some systems).
@@ -55,7 +56,7 @@ inline uint32_t MaxTxThreads()
 
 class PortPCAP;
 
-typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t, uint32_t, struct timeval ts);
+typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t, struct timeval ts);
 typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t);
 
 class PortPCAP
@@ -99,6 +100,9 @@ class PortPCAP
     std::atomic<bool> isActive{false};
     std::atomic<bool> isTxActive{false};
 
+    PktStats RxStats;
+    PktStats TxStats;
+
 
     public:
 
@@ -117,8 +121,7 @@ class PortPCAP
     void SetTxPacket(const PktDef &txPktDef);
     Status_t PortOpen();
     Status_t PortClose();
-    uint32_t PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS,
-        uint32_t *pFrameLenB);
+    uint32_t PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS);
     void StartCapture();
     void StopCapture();
     Status_t StartTransmit();

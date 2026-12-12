@@ -88,8 +88,6 @@ class Data
     PortList Ports;
     StreamList Streams;
     LogList Log;
-    PktStats Stats;
-    PktStats TxStats;
     
     ARPData ARP;
     IGMPData IGMP;

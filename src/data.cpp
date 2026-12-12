@@ -43,7 +43,7 @@ SOFTWARE.
 #include <unistd.h>
 
 
-static void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, uint32_t frameLenB, struct timeval ts);
+static void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts);
 
 static void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen);
 
@@ -147,28 +147,12 @@ void Data::SetMouseDisabled(void)
 
 void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen)
 {
-    Data *pData = (Data*)pRef;
-    pData->TxStats.AddToStats(packetLen,
-        StatsWireLenFromFrameB(packetLen));
+    pPort->TxStats.AddToStats(packetLen);
 }
 
-void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, uint32_t frameLenB, struct timeval ts)
+void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts)
 {
     Data *pData = (Data*)pRef;
-
-    // The caller only copies up to ETH_MAX_PKT_LEN_B bytes into its buffer.
-    // Never let the parser read beyond that, even if a caller reports a
-    // larger packet length.
-    if(packetLen > ETH_MAX_PKT_LEN_B)
-    {
-        packetLen = ETH_MAX_PKT_LEN_B;
-    }
-
-    // Use the original frame length for wire statistics so a reduced snapshot
-    // length does not under-report bandwidth. Fall back to the captured length
-    // if the caller did not provide one.
-    uint32_t wireLenB = (frameLenB > packetLen) ? frameLenB : packetLen;
-    wireLenB = StatsWireLenFromFrameB(wireLenB);
 
     if((pPacket != NULL) && (packetLen > 0 ) && (!pData->IsPaused()))
     {
@@ -183,11 +167,11 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
         if((status == STATUS_OK) || isFragment)
         {
             pData->Log.AddEntry(parser, ts);
-            pData->Stats.AddToStats(packetLen, wireLenB);
+            pPort->RxStats.AddToStats(packetLen);
 
             if((status == STATUS_OK) && !isFragment)
             {
-                pData->Streams.AddOrUpdate(parser, wireLenB);
+                pData->Streams.AddOrUpdate(parser);
                 if(parser.arpHdr.isValid)
                 {
                     pData->ARP.AddMessage(parser.arpHdr);
@@ -231,8 +215,6 @@ void Data::UpdateStats()
 {
     if(!m_isPaused)
     {
-        Stats.UpdateBandwidth(3000);
-        TxStats.UpdateBandwidth(3000);
         Streams.UpdateStats();
     }
 }

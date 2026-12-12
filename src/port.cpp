@@ -45,6 +45,8 @@ SOFTWARE.
 #include <pcap.h>
 #include "eth_parser.h"
 #include <thread>
+#include <linux/ethtool.h>
+#include <linux/sockios.h>
 
 
 PortPCAP::PortPCAP(uint32_t _id, const char * _name, MACAddress _mac, IPv4Address _ip) :
@@ -81,6 +83,45 @@ void PortPCAP::SetTxCallback(fPCAPTransmitCallback txCallback, void * pRef)
     m_pRef = pRef;
 }
 
+int DisableRxOffloads(const char *ifname) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        perror("socket");
+        return -1;
+    }
+
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+
+    // 1. Disable GRO (Generic Receive Offload)
+    struct ethtool_value eval;
+    eval.cmd = ETHTOOL_SGRO;
+    eval.data = 0; // 0 = off, 1 = on
+    ifr.ifr_data = (__caddr_t)&eval;
+
+    if (ioctl(fd, SIOCETHTOOL, &ifr) < 0) {
+        perror("ioctl(ETHTOOL_SGRO)");
+        close(fd);
+        return -1;
+    }
+
+    // 2. Disable LRO (Large Receive Offload) via ETHTOOL_GFLAGS / ETHTOOL_SFLAGS
+    eval.cmd = ETHTOOL_GFLAGS;
+    ifr.ifr_data = (__caddr_t)&eval;
+    if (ioctl(fd, SIOCETHTOOL, &ifr) == 0) {
+        eval.cmd = ETHTOOL_SFLAGS;
+        eval.data &= ~ETH_FLAG_LRO; // Clear LRO flag
+        if (ioctl(fd, SIOCETHTOOL, &ifr) < 0) {
+            perror("ioctl(ETHTOOL_SFLAGS)");
+            close(fd);
+            return -1;
+        }
+    }
+
+    close(fd);
+    return 0;
+}
 
 Status_t GetMacAddress(const char * ifName, MACAddress &mac)
 {
@@ -151,6 +192,8 @@ Status_t PortPCAP::PortOpen()
             return STATUS_ERROR;
         }
 
+        DisableRxOffloads(ifName);
+
         m_pcapNet = 0;
         m_pcapMask = PCAP_NETMASK_UNKNOWN;
         if (pcap_lookupnet(ifName, &m_pcapNet, &m_pcapMask, m_pcap_errbuf) == -1)
@@ -160,14 +203,23 @@ Status_t PortPCAP::PortOpen()
             m_pcapMask = PCAP_NETMASK_UNKNOWN;
         }
 
-        // Promiscuous mode is requested via pcap_open_live's promisc argument.
-        pcap_t *pCap = pcap_open_live(ifName, ETH_MAX_PKT_LEN_B, 1, 1, m_pcap_errbuf);
+        pcap_t *pCap = pcap_create(ifName, m_pcap_errbuf);
         if (pCap == NULL)
         {
-            printf("Failed to init pcap device %s: %s\r\n", ifName, m_pcap_errbuf);
+            printf("Failed to create pcap device %s: %s\r\n", ifName, m_pcap_errbuf);
             return STATUS_ERROR;
         }
         m_pcap = pCap;
+
+        pcap_set_snaplen(m_pcap, 65535);       // Prevent accidental truncation
+        pcap_set_promisc(m_pcap, 1);           // Optional: promiscuous mode
+        pcap_set_immediate_mode(m_pcap, 1);    // Deliver packets immediately witho
+
+        if (pcap_activate(m_pcap) < 0) 
+        {
+            fprintf(stderr, "Activate error: %s\n", pcap_geterr(m_pcap));
+            return STATUS_ERROR;
+        }
 
         if(strlen(m_filterStr) > 0)
         {
@@ -280,14 +332,13 @@ void PortPCAP::captureThread()
     while(isActive.load())
     {
         struct timeval ts;
-        uint32_t frameLenB = 0;
-        uint32_t packetLen = PortRecvRawPacket(pPacket, &ts, &frameLenB);
+        uint32_t packetLen = PortRecvRawPacket(pPacket, &ts);
 
         if(packetLen > 0)
         {
             if(m_rxCallback != NULL)
             {
-                m_rxCallback(this, m_pRef, pPacket, packetLen, frameLenB, ts);
+                m_rxCallback(this, m_pRef, pPacket, packetLen, ts);
             }
         }
         else
@@ -423,39 +474,29 @@ void PortPCAP::StopCapture()
     }
 }
 
-uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS,
-    uint32_t *pFrameLenB)
+uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
 {
     struct pcap_pkthdr *pHeader = NULL; /* The header that pcap gives us */
     const u_char *pBuf = NULL;
 
     uint32_t ret = 0;
 
-    if(pFrameLenB != NULL)
-    {
-        *pFrameLenB = 0;
-    }
-
     std::lock_guard<std::mutex> lock(m_mutex);
 
     if(m_pcap != NULL)
     {
-        /* Grab a packet */
+        /* Grab a packet -- if we disabled rx offload on NIC and set immediate mode, this
+        should only ever return one packet of up to MTU+L2 headers size and in this case the 
+        len should always equal caplen
+        */
         int rc = pcap_next_ex(m_pcap, &pHeader, &pBuf);
 
-        if ((rc == 1) && (pHeader != NULL) && (pBuf != NULL) && (pHeader->caplen > 0))
+        if ((rc == 1) && (pHeader != NULL) && (pBuf != NULL) && 
+        (pHeader->caplen > 0) && (pHeader->caplen <= ETH_MAX_PKT_LEN_B))
         {
-            /* caplen can be less than len when the snapshot length is smaller
-               than the original packet; only the captured bytes are valid.
-               The original length is reported separately for wire stats. */
-            uint32_t copyLen = MIN((uint32_t)pHeader->caplen, (uint32_t)ETH_MAX_PKT_LEN_B);
-            memcpy(pBuffer, pBuf, copyLen);
+            memcpy(pBuffer, pBuf, pHeader->caplen);
             *pTS = pHeader->ts;
-            if(pFrameLenB != NULL)
-            {
-                *pFrameLenB = (uint32_t)pHeader->len;
-            }
-            ret = copyLen;
+            ret = (uint32_t)pHeader->caplen;
         }
     }
 

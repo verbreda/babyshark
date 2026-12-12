@@ -292,20 +292,6 @@ void Pages::DrawStatusBar()
         wprintw(m_pWin, "%-3s", "off");
     }
 
-    SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
-    wprintw(m_pWin, " cnt: ");
-
-    //SetThemeColor(THEME_COLOR_MENU_SELECTED_FG, THEME_COLOR_MENU_SELECTED_BG);
-    wprintw(m_pWin,  "%7" PRIu64, m_data.Stats.TotalPkts());
-
-    //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
-    wprintw(m_pWin,  " Mbps: ");
-
-    //SetThemeColor(THEME_COLOR_MENU_SELECTED_FG, THEME_COLOR_MENU_SELECTED_BG);
-    uint32_t Mbps = (uint32_t)(m_data.Stats.WireBandwidth()/1000000u);
-    wprintw(m_pWin,  "%4u", Mbps);
-
-
     //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
     wprintw(m_pWin, " TX: ");
 
@@ -319,19 +305,6 @@ void Pages::DrawStatusBar()
         SetThemeColor(THEME_COLOR_STATUS_DISABLE_FG, THEME_COLOR_STATUS_BG);
         wprintw(m_pWin, "%-3s", "off");
     }
-
-    SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
-    wprintw(m_pWin, " cnt: ");
-
-    //SetThemeColor(THEME_COLOR_MENU_SELECTED_FG, THEME_COLOR_MENU_SELECTED_BG);
-    wprintw(m_pWin, "%7" PRIu64, m_data.TxStats.TotalPkts());
-
-    //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
-    wprintw(m_pWin,  " Mbps: ");
-
-    //SetThemeColor(THEME_COLOR_MENU_SELECTED_FG, THEME_COLOR_MENU_SELECTED_BG);
-    Mbps = (uint32_t)(m_data.TxStats.WireBandwidth()/1000000u);
-    wprintw(m_pWin,  "%4u", Mbps);
 
     //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
     wprintw(m_pWin, " Mouse: ");

@@ -117,6 +117,9 @@ class PortList : public std::vector<PortPCAP*>
     void LockPortList(){m_mutex.lock();}
     void UnlockPortList(){m_mutex.unlock();}
 
+
+    void UpdateStats(void);
+
     void Home()
     {
         std::lock_guard<std::recursive_mutex> lock(m_mutex);

@@ -85,6 +85,14 @@ class PortPCAP
     // Sized at runtime to the actual number of transmit threads started.
     std::vector<std::thread> m_transmitThreadRef;
 
+    // Set when PortOpen() disabled GRO/LRO so PortClose() can restore the
+    // host interface settings. Guarded by m_mutex.
+    bool m_groOffloadWasDisabled;
+    bool m_lroOffloadWasDisabled;
+
+    void DisableRxOffloads();
+    void RestoreRxOffloads();
+
     void captureThread();
     void transmitThread();
 

@@ -67,6 +67,8 @@ PortPCAP::PortPCAP(uint32_t _id, const char * _name, MACAddress _mac, IPv4Addres
     m_pcapMask = PCAP_NETMASK_UNKNOWN;
     memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
     m_noTxThreads = 0;
+    m_groOffloadWasDisabled = false;
+    m_lroOffloadWasDisabled = false;
 }
 
 
@@ -83,44 +85,124 @@ void PortPCAP::SetTxCallback(fPCAPTransmitCallback txCallback, void * pRef)
     m_pRef = pRef;
 }
 
-int DisableRxOffloads(const char *ifname) {
+// Copy an interface name into an ifreq, truncating to the ifreq name size.
+// The caller must have zeroed (or otherwise initialized) the ifreq.
+static void SetIfReqName(struct ifreq &ifr, const char *ifName)
+{
+    size_t nameLen = strlen(ifName);
+    if(nameLen >= sizeof(ifr.ifr_name))
+    {
+        nameLen = sizeof(ifr.ifr_name) - 1;
+    }
+    memcpy(ifr.ifr_name, ifName, nameLen);
+    ifr.ifr_name[nameLen] = '\0';
+}
+
+// Disable GRO and LRO so libpcap sees individual L2 frames instead of
+// aggregated super-frames. Both ioctls are attempted independently and all
+// failures are ignored: pseudo-devices ("any", "lo" on some drivers) do not
+// support them and capture still works without the aggregation guarantee.
+// Anything that was actually changed is recorded for PortClose() to restore.
+void PortPCAP::DisableRxOffloads()
+{
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0) {
-        perror("socket");
-        return -1;
+    if(fd < 0)
+    {
+        return;
     }
 
     struct ifreq ifr;
     memset(&ifr, 0, sizeof(ifr));
-    strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+    SetIfReqName(ifr, ifName);
 
-    // 1. Disable GRO (Generic Receive Offload)
     struct ethtool_value eval;
-    eval.cmd = ETHTOOL_SGRO;
-    eval.data = 0; // 0 = off, 1 = on
-    ifr.ifr_data = (__caddr_t)&eval;
+    memset(&eval, 0, sizeof(eval));
 
-    if (ioctl(fd, SIOCETHTOOL, &ifr) < 0) {
-        perror("ioctl(ETHTOOL_SGRO)");
-        close(fd);
-        return -1;
+    // GRO
+    eval.cmd = ETHTOOL_GGRO;
+    eval.data = 0;
+    ifr.ifr_data = (char*)&eval;
+    if((ioctl(fd, SIOCETHTOOL, &ifr) == 0) && (eval.data != 0))
+    {
+        eval.cmd = ETHTOOL_SGRO;
+        eval.data = 0;
+        ifr.ifr_data = (char*)&eval;
+        if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
+        {
+            m_groOffloadWasDisabled = true;
+        }
     }
 
-    // 2. Disable LRO (Large Receive Offload) via ETHTOOL_GFLAGS / ETHTOOL_SFLAGS
+    // LRO
+    memset(&eval, 0, sizeof(eval));
     eval.cmd = ETHTOOL_GFLAGS;
-    ifr.ifr_data = (__caddr_t)&eval;
-    if (ioctl(fd, SIOCETHTOOL, &ifr) == 0) {
+    ifr.ifr_data = (char*)&eval;
+    if((ioctl(fd, SIOCETHTOOL, &ifr) == 0) &&
+        ((eval.data & ETH_FLAG_LRO) != 0))
+    {
         eval.cmd = ETHTOOL_SFLAGS;
-        eval.data &= ~ETH_FLAG_LRO; // Clear LRO flag
-        if (ioctl(fd, SIOCETHTOOL, &ifr) < 0) {
-            perror("ioctl(ETHTOOL_SFLAGS)");
-            close(fd);
-            return -1;
+        eval.data &= ~((uint32_t)ETH_FLAG_LRO);
+        ifr.ifr_data = (char*)&eval;
+        if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
+        {
+            m_lroOffloadWasDisabled = true;
         }
     }
 
     close(fd);
-    return 0;
+}
+
+
+void PortPCAP::RestoreRxOffloads()
+{
+    if(!m_groOffloadWasDisabled && !m_lroOffloadWasDisabled)
+    {
+        return;
+    }
+
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if(fd < 0)
+    {
+        return;
+    }
+
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    SetIfReqName(ifr, ifName);
+
+    struct ethtool_value eval;
+    memset(&eval, 0, sizeof(eval));
+
+    if(m_groOffloadWasDisabled)
+    {
+        eval.cmd = ETHTOOL_SGRO;
+        eval.data = 1;
+        ifr.ifr_data = (char*)&eval;
+        if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
+        {
+            m_groOffloadWasDisabled = false;
+        }
+    }
+
+    if(m_lroOffloadWasDisabled)
+    {
+        memset(&eval, 0, sizeof(eval));
+        eval.cmd = ETHTOOL_GFLAGS;
+        ifr.ifr_data = (char*)&eval;
+        if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
+        {
+            // Read-modify-write so other flag changes are preserved.
+            eval.cmd = ETHTOOL_SFLAGS;
+            eval.data |= (uint32_t)ETH_FLAG_LRO;
+            ifr.ifr_data = (char*)&eval;
+            if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
+            {
+                m_lroOffloadWasDisabled = false;
+            }
+        }
+    }
+
+    close(fd);
 }
 
 Status_t GetMacAddress(const char * ifName, MACAddress &mac)
@@ -175,6 +257,7 @@ Status_t PortPCAP::PortClose()
     }
     pcap_freecode(&m_pcapFilter);
     memset(&m_pcapFilter, 0, sizeof(m_pcapFilter));
+    RestoreRxOffloads();
     isActive = false;
     isTxActive = false;
     m_mutex.unlock();
@@ -191,8 +274,6 @@ Status_t PortPCAP::PortOpen()
             fprintf(stderr, "Port %s is already open\n", ifName);
             return STATUS_ERROR;
         }
-
-        DisableRxOffloads(ifName);
 
         m_pcapNet = 0;
         m_pcapMask = PCAP_NETMASK_UNKNOWN;
@@ -218,6 +299,11 @@ Status_t PortPCAP::PortOpen()
         if (pcap_activate(m_pcap) < 0) 
         {
             fprintf(stderr, "Activate error: %s\n", pcap_geterr(m_pcap));
+            // pcap_activate() does not close the handle it was given. Leaving
+            // it set would make the next PortOpen() report "already open" and
+            // prevent the user from retrying until the interface list reloads.
+            pcap_close(m_pcap);
+            m_pcap = NULL;
             return STATUS_ERROR;
         }
 
@@ -255,6 +341,11 @@ Status_t PortPCAP::PortOpen()
             m_pcap = NULL;
             return STATUS_ERROR;
         }
+
+        // Only touch the host NIC once the handle is fully configured, so a
+        // failed open leaves the interface untouched. PortClose() restores
+        // these settings.
+        DisableRxOffloads();
     }
 
     StartCapture();

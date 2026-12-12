@@ -161,14 +161,17 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
 
             case COL_IDX_TX_BYTES:
             Base10ToSIStr(pEntry->TxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+            str = std::string(tmpStr);
             break;
 
             case COL_IDX_RX_PKTS:
-            str = std::to_string(pEntry->RxStats.TotalPkts());
+            Base10ToSIStr(pEntry->RxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
+            str = std::string(tmpStr);
             break;
 
             case COL_IDX_TX_PKTS:
-            str = std::to_string(pEntry->TxStats.TotalPkts());
+            Base10ToSIStr(pEntry->TxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
+            str = std::string(tmpStr);
             break;
 
             case COL_IDX_RX_BW:

@@ -97,9 +97,20 @@ public:
     void End();
 };
 
-// Safe to call repeatedly and from signal/terminate handlers; endwin() is
-// only ever called once.
+// Safe to call repeatedly from normal code paths. Signal handlers only post a
+// byte to a self-pipe; the GUI thread calls this after consuming that byte.
 void RestoreTerminal();
+
+// Installs async-signal-safe SIGTERM/SIGHUP/SIGINT handlers that post to a
+// self-pipe. Returns false when the pipe or handlers cannot be installed.
+bool InstallTerminationSignalHandlers();
+
+// Non-blocking check used by the GUI loop to consume a posted termination
+// signal. Returns 0 when no signal is pending.
+int ConsumeTerminationSignal();
+
+// Last termination signal seen (0 when none), for the process exit status.
+int TerminationSignal();
 
 
 class Pages

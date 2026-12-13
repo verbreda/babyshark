@@ -27,11 +27,9 @@
 #include <iostream>
 #include <string>
 #include <thread>
-#include <csignal>
 #include <cstdlib>
 #include <exception>
 #include "port.h"
-#include <unistd.h>
 #include "common.h"
 #include "streamlist.h"
 #include "arpdata.h"
@@ -70,18 +68,6 @@ static void OnTerminate()
         g_previousTerminateHandler();
     }
     std::abort();
-}
-
-
-static void OnTerminateSignal(int sig)
-{
-    RestoreTerminal();
-
-    std::signal(sig, SIG_DFL);
-    std::raise(sig);
-
-    // Do not return to the GUI if the signal was blocked somehow.
-    _exit(128 + sig);
 }
 
 
@@ -133,9 +119,13 @@ int main(int argc, char *argv[])
     // Install after argument parsing so help/version are unaffected, and
     // before ncurses takes over the terminal.
     g_previousTerminateHandler = std::set_terminate(OnTerminate);
-    std::signal(SIGTERM, OnTerminateSignal);
-    std::signal(SIGHUP, OnTerminateSignal);
-    std::signal(SIGINT, OnTerminateSignal);
+
+    if(!InstallTerminationSignalHandlers())
+    {
+        std::cerr << "Unable to install termination signal handlers"
+            << std::endl;
+        return 1;
+    }
 
     Data g_data(configPath);
     Pages pages(g_data);
@@ -143,6 +133,12 @@ int main(int argc, char *argv[])
     std::thread guiThread(&Pages::GuiThread, &pages);
 
     guiThread.join();
+
+    int terminationSignal = TerminationSignal();
+    if(terminationSignal != 0)
+    {
+        return 128 + terminationSignal;
+    }
 
     return 0;
 }

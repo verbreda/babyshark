@@ -42,6 +42,89 @@ SOFTWARE.
 #include "page_options.h"
 #include "data.h"
 #include <unistd.h>
+#include <fcntl.h>
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+
+// Signal handlers may only perform async-signal-safe work. They record the
+// signal and post a byte to this pipe; the GUI thread performs the ncurses
+// shutdown from its normal loop.
+static int g_signalPipe[2] = {-1, -1};
+static volatile sig_atomic_t g_terminationSignal = 0;
+
+static void OnTerminationSignal(int sig)
+{
+    int savedErrno = errno;
+
+    g_terminationSignal = sig;
+
+    if(g_signalPipe[1] >= 0)
+    {
+        uint8_t byte = (uint8_t)sig;
+        ssize_t ignored = write(g_signalPipe[1], &byte, sizeof(byte));
+        (void)ignored;
+    }
+
+    errno = savedErrno;
+}
+
+bool InstallTerminationSignalHandlers()
+{
+    if(g_signalPipe[0] >= 0)
+    {
+        return true;
+    }
+
+    if(pipe(g_signalPipe) != 0)
+    {
+        return false;
+    }
+
+    for(int i = 0; i < 2; i++)
+    {
+        int flags = fcntl(g_signalPipe[i], F_GETFL, 0);
+        if(flags >= 0)
+        {
+            (void)fcntl(g_signalPipe[i], F_SETFL, flags | O_NONBLOCK);
+        }
+    }
+
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = OnTerminationSignal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+
+    if((sigaction(SIGTERM, &action, NULL) != 0) ||
+        (sigaction(SIGHUP, &action, NULL) != 0) ||
+        (sigaction(SIGINT, &action, NULL) != 0))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+int ConsumeTerminationSignal()
+{
+    if(g_signalPipe[0] >= 0)
+    {
+        uint8_t byte = 0;
+        ssize_t bytesRead = read(g_signalPipe[0], &byte, sizeof(byte));
+        if(bytesRead > 0)
+        {
+            return (int)byte;
+        }
+    }
+
+    return (int)g_terminationSignal;
+}
+
+int TerminationSignal()
+{
+    return (int)g_terminationSignal;
+}
 
 WINDOW *NcursesSession::Begin()
 {
@@ -67,8 +150,8 @@ void NcursesSession::End()
 
 void RestoreTerminal()
 {
-    // Function-local flag keeps repeated calls (including those from signal
-    // and terminate handlers) from calling endwin() more than once.
+    // Function-local flag keeps repeated calls from ending ncurses more than
+    // once. This is only called from normal code, never from a signal handler.
     static bool restored = false;
     if(restored)
     {
@@ -566,6 +649,12 @@ void Pages::GuiThread(void)
 
     while(m_data.IsRunning())
     {
+        if(ConsumeTerminationSignal() != 0)
+        {
+            m_data.StopThreads();
+            break;
+        }
+
         int seqCnt = 0;
         int keySeq[6]={0};
 

@@ -626,7 +626,7 @@ Status_t PortPCAP::StartTransmit()
         std::lock_guard<std::mutex> lock(m_txDefMutex);
         if(m_txPktDef.name == "undefined")
         {
-            return STATUS_OK;
+            return STATUS_ERROR;
         }
 
         // GetPktOverhead() accounts for the ethernet, C-tag, R-tag, IP and UDP headers.

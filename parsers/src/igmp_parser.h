@@ -118,7 +118,7 @@ struct IGMPParser
     //V3 queries only
     bool sFlag;
     uint8_t querierRobustness;
-    uint32_t queryIntervalS; //in seconds, with legacy x100 scaling
+    uint32_t queryIntervalCS; //in centiseconds
 
     std::vector<IPv4Address> querySources;
 
@@ -137,7 +137,7 @@ struct IGMPParser
         maxRespTimeMS = 0;
         sFlag = false;
         querierRobustness = 0;
-        queryIntervalS = 0;
+        queryIntervalCS = 0;
         groupAddress.Zero();
         querySources.clear();
         v3Report.Clear();
@@ -195,7 +195,7 @@ struct IGMPParser
 
         if((sFlag != pOther.sFlag) ||
             (querierRobustness != pOther.querierRobustness) ||
-            (queryIntervalS != pOther.queryIntervalS) ||
+            (queryIntervalCS != pOther.queryIntervalCS) ||
             (querySources.size() != pOther.querySources.size()))
         {
             return false;

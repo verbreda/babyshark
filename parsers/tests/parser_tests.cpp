@@ -441,6 +441,45 @@ TEST(TestIGMPParsing, V3ReportSourceList)
     EXPECT_FALSE(igmpParser.IsEqual(otherParser));
 }
 
+TEST(TestIGMPParsing, V3ReportAuxDataIsInWords)
+{
+    uint8_t msg[24];
+    IGMPParser igmpParser;
+
+    memset(msg, 0, sizeof(msg));
+    msg[0] = IGMP_TYPE_V3_REPORT;
+    msg[7] = 1; //one group record
+    msg[8] = MODE_IS_INCLUDE;
+    msg[9] = 1; //one 32-bit word of auxiliary data
+    msg[11] = 1; //one source
+    msg[12] = 239; msg[13] = 1; msg[14] = 2; msg[15] = 3;
+    msg[16] = 10; msg[17] = 0; msg[18] = 0; msg[19] = 1;
+    msg[20] = 0xAA; msg[21] = 0xBB; msg[22] = 0xCC; msg[23] = 0xDD;
+
+    ASSERT_EQ(STATUS_OK, igmpParser.Parse(msg, sizeof(msg)));
+    ASSERT_EQ(1u, igmpParser.v3Report.groupRecords.size());
+    IGMPV3GroupRecord &rec = igmpParser.v3Report.groupRecords[0];
+    ASSERT_EQ(1u, rec.sources.size());
+    EXPECT_EQ(IPv4Address(10, 0, 0, 1), rec.sources[0]);
+
+    //The same record with a two-word auxiliary field is too short.
+    msg[9] = 2;
+    EXPECT_EQ(STATUS_ERROR, igmpParser.Parse(msg, sizeof(msg)));
+}
+
+TEST(TestIGMPParsing, V3QueryIntervalIsCentiseconds)
+{
+    uint8_t msg[13];
+    IGMPParser igmpParser;
+
+    memset(msg, 0, sizeof(msg));
+    msg[0] = IGMP_TYPE_V2_V3_QUERY;
+    msg[9] = 1; //QQIC = 1 -> 100 centiseconds
+
+    ASSERT_EQ(STATUS_OK, igmpParser.Parse(msg, sizeof(msg)));
+    EXPECT_EQ(100u, igmpParser.queryIntervalCS);
+}
+
 TEST(TestChecksum16, OddLengthAndChainedSeed)
 {
     const uint8_t oddData[] = {0x01, 0x02, 0x03};
@@ -454,6 +493,31 @@ TEST(TestChecksum16, OddLengthAndChainedSeed)
     uint16_t chainedChecksum =
         checksum16(firstChecksum, secondHalf, sizeof(secondHalf));
     EXPECT_EQ(checksum16(0, allData, sizeof(allData)), chainedChecksum);
+}
+
+TEST(TestPTPParsing, CorrectionFieldSignExtension)
+{
+    uint8_t msg[34];
+    PTPParser ptpParser;
+
+    memset(msg, 0, sizeof(msg));
+    msg[0] = PTP_V2_MSG_TYPE_SIGNALING;
+    msg[1] = 0x02; //PTPv2
+    msg[3] = sizeof(msg); //msgLen
+
+    //0xFFFFFFFFFFFF is -1 ns, plus 0.5 ns in the fractional field.
+    memset(&msg[8], 0xFF, 6);
+    msg[14] = 0x80;
+    msg[15] = 0x00;
+
+    ASSERT_EQ(STATUS_OK, ptpParser.Parse(msg, sizeof(msg)));
+    EXPECT_DOUBLE_EQ(-0.5, ptpParser.v2.hdr.correctionFieldNS);
+
+    //1 ns plus 0.5 ns remains positive.
+    memset(&msg[8], 0, 6);
+    msg[13] = 0x01;
+    ASSERT_EQ(STATUS_OK, ptpParser.Parse(msg, sizeof(msg)));
+    EXPECT_DOUBLE_EQ(1.5, ptpParser.v2.hdr.correctionFieldNS);
 }
 
 TEST(TestPTPParsing, TruncatedFramesRejected)

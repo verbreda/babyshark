@@ -533,14 +533,22 @@ Status_t PTPParser::ParseV2(const uint8_t * const pPacket,
     v2.hdr.flags = PACK_U16_ARR(pPacket, offset);
     offset += 2;
 
-    uint64_t ns64 = (uint64_t)(PACK_U16_ARR(pPacket, offset)) << 32u;
+    uint64_t correctionField = (uint64_t)(PACK_U16_ARR(pPacket, offset)) << 32u;
     offset += 2;
-    ns64 += (uint64_t)PACK_U32_ARR(pPacket, offset);
+    correctionField += (uint64_t)PACK_U32_ARR(pPacket, offset);
     offset += 4;
     uint16_t subNS = PACK_U16_ARR(pPacket, offset);
     offset += 2;
 
-    v2.hdr.correctionFieldNS = (double)ns64 + 
+    //correctionField is a signed 48-bit fixed-point value with a 16-bit
+    //fraction. Sign-extend bit 47 before converting the integer nanoseconds.
+    if((correctionField & (1ull << 47)) != 0)
+    {
+        correctionField |= 0xFFFF000000000000ull;
+    }
+    int64_t correctionFieldNS = (int64_t)correctionField;
+
+    v2.hdr.correctionFieldNS = (double)correctionFieldNS +
         ((double)subNS / (double)(1<<16));
 
     v2.hdr.msgTypeSpecific = PACK_U32_ARR(pPacket, offset);

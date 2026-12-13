@@ -115,13 +115,13 @@ Status_t IGMPParser::Parse(
             uint8_t qqic = pIGMPPayload[9];
             if(qqic < 128)
             {
-                queryIntervalS = qqic * 100;
+                queryIntervalCS = qqic * 100;
             }
             else
             {
                 uint32_t mant = (uint32_t)qqic & 0x0F;
                 uint32_t exp = (uint32_t)((qqic >> 4) & 0x07);
-                queryIntervalS = ((mant | 0x10) << (exp + 3)) * 100;
+                queryIntervalCS = ((mant | 0x10) << (exp + 3)) * 100;
             }
 
             uint32_t numSources = PACK_U16(pIGMPPayload[10], pIGMPPayload[11]);
@@ -161,10 +161,14 @@ Status_t IGMPParser::Parse(
             IGMPV3GroupRecord rec;
             rec.recordType = (IGMPV3RecordType) pIGMPPayload[offset++];
             uint8_t auxDataLen = pIGMPPayload[offset++];
-            if(((uint64_t)offset + auxDataLen) > igmpPayloadLen)
+
+            //The fixed record body (numSources + multicast address) must be
+            //present before any of it is read.
+            if(((uint64_t)offset + 6) > igmpPayloadLen)
             {
                 return STATUS_ERROR;
             }
+
             uint16_t numSources = PACK_U16(pIGMPPayload[offset], pIGMPPayload[offset+1]);
             offset += 2;
 
@@ -187,11 +191,13 @@ Status_t IGMPParser::Parse(
                 offset += 4;
             }
 
-            if(((uint64_t)offset + auxDataLen) > igmpPayloadLen)
+            //Aux Data Len is in 32-bit words, not bytes.
+            uint32_t auxDataBytes = (uint32_t)auxDataLen * 4;
+            if(((uint64_t)offset + auxDataBytes) > igmpPayloadLen)
             {
                 return STATUS_ERROR;
             }
-            offset += auxDataLen;
+            offset += auxDataBytes;
 
             v3Report.groupRecords.push_back(rec);
         }

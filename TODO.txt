@@ -215,6 +215,35 @@ COMPLETED
   optional DEB control extra behind BABYSHARK_DEB_SETCAP, and README.md and
   INSTALL describe the output name and installation.
 
+- Signal-driven terminal restore uses a self-pipe. (was MEDIUM #2)
+  pages/src/pages.cpp:42-128 installs SIGTERM/SIGHUP/SIGINT handlers that
+  only record the signal and write one byte to a nonblocking pipe; the GUI
+  loop (pages.cpp:650-658) consumes it and shuts down ncurses from its
+  normal context. src/main.cpp returns 128+signal after joining the GUI
+  thread, and OnTerminate() still restores the terminal on abnormal
+  termination.
+
+- IGMPv3 auxiliary data is skipped as 32-bit words. (was MEDIUM #5)
+  parsers/src/igmp_parser.cpp:157-201 validates the complete fixed record
+  body before reading it, then advances by auxDataLen*4 after the source
+  list. Tests cover one word of auxiliary data and a truncated two-word
+  record.
+
+- IGMP QQIC is stored as centiseconds. (was MEDIUM #6)
+  parsers/src/igmp_parser.h:121 renames queryIntervalS to queryIntervalCS and
+  documents the unit, while igmp_parser.cpp:118-124 keeps the x100 scaling
+  used by RFC 3376's centisecond encoding. A v3 query test verifies the
+  decoded value.
+
+- PTP v2 correctionField is sign-extended. (was MEDIUM #8)
+  parsers/src/ptp_parser.cpp:536-552 sign-extends the 48-bit integer
+  nanoseconds before adding the 16-bit fraction, so negative corrections no
+  longer appear as huge positive values. A -0.5 ns test covers the sign.
+
+- StartTransmit() rejects an undefined packet definition. (was MEDIUM #9)
+  src/port.cpp:627-630 returns STATUS_ERROR instead of STATUS_OK when called
+  before a packet definition is assigned.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -255,35 +284,18 @@ MEDIUM - ROBUSTNESS / UX
    storage in LogList/StreamItem. Lower priority unless high-rate captures
    show CPU cost.
 
-2. Signal-path terminal restore isn't async-signal-safe.
-    src/main.cpp:76-85 - endwin() from a signal handler works in practice
-    but isn't guaranteed; a self-pipe plus restore in the GUI loop would be
-    fully safe.
-
-3. MaxTxThreads() counts logical CPUs only.
+2. MaxTxThreads() counts logical CPUs only.
     src/port.h:46-55 - hardware_concurrency() ignores cgroup quotas and CPU
     affinity, so containers can still oversubscribe. Consider a
     cgroup/affinity-aware limit.
 
-4. PagePTP is dead code.
+3. PagePTP is dead code.
     No MODE_PTP or construction/dispatch. pages/src/page_ptp.cpp:111-114
     returns GetRowCount()==0 and GetSelectedIdx() reads ARP data; DrawData()
     advertises "[C]lear data" while every handler is a no-op. Wire it into
     the Protos pages with real PTP data hooks, or remove it.
 
-5. IGMPv3 aux-data length uses word count as bytes. (new)
-    parsers/src/igmp_parser.cpp:163-194 - Aux Data Len is in 32-bit words
-    per RFC 3376, but the code compares/adds it as bytes; the check at :164
-    also runs before the fixed 8-byte record body is consumed. Skip
-    auxDataLen*4 after the source list and validate there.
-
-6. IGMP QQIC is scaled by 100. (new)
-    parsers/src/igmp_parser.cpp:116-125 - QQIC is in seconds, but both
-    branches multiply by 100 while the field is documented as seconds
-    (igmp_parser.h:121). Store seconds or rename to centiseconds. (Max Resp
-    Time x100 is correct: 1/10 s -> ms.)
-
-7. IPv6 extension headers are not traversed. (new)
+4. IPv6 extension headers are not traversed. (new)
     parsers/src/ipv6_parser.cpp:60-130 and pkt_parser.cpp:119-157 - the
     base Next Header value is used directly. The Fragment header (44) is
     now decoded for metadata, but upper-layer headers behind it are not
@@ -291,51 +303,39 @@ MEDIUM - ROBUSTNESS / UX
     (60) are still treated as transport, so UDP/TCP/ICMPv6 is not decoded.
     Walk the chain; jumbograms are still rejected at ipv6_parser.cpp:55-58.
 
-8. PTP v2 correctionField ignores its sign. (new)
-    parsers/src/ptp_parser.cpp:536-544 - correctionField is a signed
-    48-bit fixed-point value but is read unsigned, so negative corrections
-    become huge positive nanoseconds. Sign-extend before adding the 16-bit
-    fraction. (v1 decode is still a WIP placeholder at :798.)
-
-9. StartTransmit() reports success without starting. (new)
-    src/port.cpp:621-624 - returns STATUS_OK for the "undefined" packet
-    definition before creating threads or setting isTxActive. PageGen
-    pre-checks the name (pages/src/page_gen.cpp:281); other callers would
-    be misled. Return STATUS_ERROR or a distinct result.
-
 LOW - BUILD, TESTS, PACKAGING, CLEANUP
 -------------------------------------
-10. Legacy config compatibility undocumented.
+5. Legacy config compatibility undocumented.
     src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
     PktDef() defaults rather than old zero/false defaults. Document or
     preserve old behavior.
 
-11. Static-analysis nits remain.
+6. Static-analysis nits remain.
     Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
     advisories (mostly const-correctness and pass-by-value); optional.
 
-12. TCPPortToStr has no buffer-size parameter. (new)
+7. TCPPortToStr has no buffer-size parameter. (new)
     parsers/src/tcp_parser.cpp:174-258 - uses strcpy/sprintf. Safe with the
     current 16-byte caller buffer but fragile; prefer snprintf or return a
     std::string like UDPPortToStr.
 
-13. L3 truncates IPv6 addresses. (new)
+8. L3 truncates IPv6 addresses. (new)
     pages/src/page_l3.cpp:53,230-238 - the 19-column IP field cannot hold a
     39-character IPv6 literal. Widen it, abbreviate with "::", or split the
     row.
 
-14. StreamList::Sort() falls back to the last slot. (new)
+9. StreamList::Sort() falls back to the last slot. (new)
     src/streamlist.cpp:186-194 - if the selected pointer is not found,
     selection jumps to STREAM_MAX_COUNT-1 (often an empty slot). Prefer
     index 0 or a clamped previous index.
 
-15. PktParser::Parse stores an unclamped pktLenB. (new)
+10. PktParser::Parse stores an unclamped pktLenB. (new)
     parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from the caller
     length while only MIN(pktLen, ETH_MAX_PKT_LEN_B) bytes are copied.
     PortRecvRawPacket() now drops oversized frames before Parse(), but the
     parser is still a fragile boundary; clamp inside Parse() too.
 
-16. pcap setter results and activate warnings are ignored. (new)
+11. pcap setter results and activate warnings are ignored. (new)
     src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
@@ -346,5 +346,5 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
 
 RECOMMENDED ORDER
 -----------------
-Items 2-9 (robustness and parser correctness) first. Items 1 and 10-16
+Items 2-4 (robustness and parser correctness) first. Items 1 and 5-11
 are opportunistic.

@@ -37,6 +37,7 @@ SOFTWARE.
 #include "loglist.h"
 #include "pktstats.h"
 #include "arpdata.h"
+#include "icmpdata.h"
 #include "igmpdata.h"
 #include "config.h"
 
@@ -90,6 +91,7 @@ class Data
     LogList Log;
     
     ARPData ARP;
+    ICMPData ICMP;
     IGMPData IGMP;
     ConfigData Config;
 

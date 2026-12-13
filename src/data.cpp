@@ -32,6 +32,7 @@ SOFTWARE.
 #include "streamlist.h"
 #include "loglist.h"
 #include "arpdata.h"
+#include "icmpdata.h"
 #include "pkt_parser.h"
 #include "port_list.h"
 #include "pkt_defs.h"
@@ -190,6 +191,13 @@ void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t pa
                         parser.ipHdr.srcAddress,
                         parser.ipHdr.dstAddress,
                         parser.igmpHdr);
+                }
+                else if(parser.icmpHdr.isValid)
+                {
+                    pData->ICMP.AddMessage(
+                        parser.ipHdr.srcAddress,
+                        parser.ipHdr.dstAddress,
+                        parser.icmpHdr);
                 }
             }
         }

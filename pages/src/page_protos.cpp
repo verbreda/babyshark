@@ -27,6 +27,7 @@ SOFTWARE.
 #include "data.h"
 #include "page_arp.h"
 #include "page_igmp.h"
+#include "page_icmp.h"
 
 
 
@@ -35,6 +36,7 @@ PageProtos::PageProtos(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
 {
     m_subPages.push_back(new PageARP(m_pWin, m_pageRows, m_pageCols, m_data));
     m_subPages.push_back(new PageIGMP(m_pWin, m_pageRows, m_pageCols, m_data));
+    m_subPages.push_back(new PageICMP(m_pWin, m_pageRows, m_pageCols, m_data));
 
     m_currentPageIdx = 0;
 }

@@ -106,29 +106,7 @@ struct ICMPParser
         {
             return false;
         }
-        if(!isValid)
-        {
-            return true;
-        }
-        if(hasIdSeq != pOther.hasIdSeq)
-        {
-            return false;
-        }
-        if(hasIdSeq && ((id != pOther.id) || (seq != pOther.seq)))
-        {
-            return false;
-        }
-        if(hasEmbedded != pOther.hasEmbedded)
-        {
-            return false;
-        }
-        if(hasEmbedded &&
-            ((embeddedProtocol != pOther.embeddedProtocol) ||
-            (embeddedSrc != pOther.embeddedSrc) ||
-            (embeddedDst != pOther.embeddedDst)))
-        {
-            return false;
-        }
+        
         return true;
     }
 

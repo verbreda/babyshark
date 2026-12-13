@@ -1,6 +1,6 @@
 # BabyShark
 
-[![CI](https://github.com/verbreda/babyshark/actions/workflows/ci.yml/badge.svg?branch=ai_developed)](https://github.com/verbreda/babyshark/actions/workflows/ci.yml)
+[![CI](https://github.com/verbreda/babyshark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/verbreda/babyshark/actions/workflows/ci.yml)
 
 BabyShark is a text-based GUI network monitoring and debug tool. It is designed
 to be used on embedded linux systems where a display manager is not supported

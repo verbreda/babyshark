@@ -1,0 +1,111 @@
+# AI-assisted: portions of this file were generated or modified with AI
+# assistance (OpenCode / Big Pickle) and reviewed by the maintainer.
+# Licensed under the MIT License; see LICENSE and AI_USAGE.md.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: Build ${{ matrix.build_type }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build_type: Debug
+            build_dir: build/debug
+          - build_type: Release
+            build_dir: build/release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake xxd libpcap-dev libncurses-dev \
+            libcap2-bin dpkg-dev gcovr
+
+      - name: Configure
+        run: >
+          cmake -S . -B ${{ matrix.build_dir }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DBABYSHARK_WERROR=ON
+
+      - name: Build
+        run: cmake --build ${{ matrix.build_dir }} --parallel
+
+      - name: Package Debian
+        if: matrix.build_type == 'Release'
+        run: cpack --config ${{ matrix.build_dir }}/CPackConfig.cmake -G DEB
+
+      - name: Upload Debian package
+        if: matrix.build_type == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: babyshark-deb
+          path: ${{ matrix.build_dir }}/*.deb
+          if-no-files-found: error
+
+  test:
+    name: Parser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake xxd libpcap-dev libncurses-dev \
+            libcap2-bin dpkg-dev gcovr
+
+      - name: Configure
+        run: >
+          cmake -S . -B build/tests
+          -DCMAKE_BUILD_TYPE=tests
+
+      - name: Build
+        run: cmake --build build/tests --parallel
+
+      - name: Test
+        run: ctest --test-dir build/tests --output-on-failure
+
+  sanitize:
+    name: ASan/UBSan parser tests
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake xxd libpcap-dev libncurses-dev \
+            libcap2-bin dpkg-dev gcovr
+
+      - name: Configure
+        run: >
+          cmake -S . -B build/sanitize
+          -DCMAKE_BUILD_TYPE=tests
+          -DBABYSHARK_SANITIZE=ON
+
+      - name: Build
+        run: cmake --build build/sanitize --parallel
+
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build/sanitize --output-on-failure

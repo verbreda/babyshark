@@ -1,5 +1,23 @@
-To build both release and debug executables as well as the release installer
-(.deb package), run the build_all.sh script. The .deb package is located in the
-build/release folder.
+BabyShark uses CMake. To build both the Release and Debug executables as well
+as the Release installer (.deb package), run the build_all.sh script from the
+repository root.
 
-To install on debian, run sudo dpkg -i <path to .deb package>
+The Debian package is written to build/release with a name like:
+
+    babyshark_<version>_<arch>.deb
+
+To install it on Debian or Ubuntu:
+
+    sudo dpkg -i build/release/babyshark_*.deb
+
+The package installs /usr/sbin/babyshark. Its postinst grants cap_net_raw and
+cap_net_admin so the program can capture packets without root. Install
+libcap2-bin on the target if it is not already present. To build a package
+that does not change capabilities, configure with:
+
+    -DBABYSHARK_DEB_SETCAP=OFF
+
+A plain `cmake --install` does not run the Debian postinst and does not change
+capabilities.
+
+For manual build and test instructions, see README.md.

@@ -1,4 +1,6 @@
 .qmake.stash
 build
 screenshots
+_CPack_Packages
+*.deb
 

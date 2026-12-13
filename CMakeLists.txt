@@ -81,9 +81,23 @@ COMPONENT linapp
 DESTINATION "/usr/sbin"
 CONFIGURATIONS Release Debug)
 
-# Build debian package
+# Build the Debian package. Metadata is shared by CPack generators.
 SET(CPACK_GENERATOR "DEB")
-SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "David Verbree") #required
+SET(CPACK_PACKAGE_NAME "babyshark")
+SET(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}")
+SET(CPACK_PACKAGE_VENDOR "David Verbree")
+SET(CPACK_PACKAGE_CONTACT "David Verbree <david@verbree.org>")
+SET(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+  "Text-based network monitoring and packet debug tool")
+SET(CPACK_PACKAGE_DESCRIPTION
+  "BabyShark is a text-based GUI network monitoring and debug tool for embedded Linux systems and terminals without a display manager. It monitors Ethernet streams, IPv4, ARP, IGMP and PTP traffic, provides a raw hex view, and can generate and transmit test packets.")
+SET(CPACK_PACKAGE_HOMEPAGE_URL
+  "https://gitlab.vihq.net/verbreda/netviewconsole")
+SET(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
+SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "David Verbree <david@verbree.org>")
+SET(CPACK_DEBIAN_PACKAGE_SECTION "net")
+SET(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+SET(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
 SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libpcap-dev (>=1.0), libncurses-dev (>=6.0), libc6-dev (>=2.0), libcap2-bin")
 if(BABYSHARK_DEB_SETCAP)
   # Debian runs this control file as root after unpacking, so capability

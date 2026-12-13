@@ -24,21 +24,52 @@ BabyShark supports the following features:
 
 ## Building from source
 
-The following prerequites must be installed:
+The following prerequisites must be installed:
 
-* cmake
-* g++
+* cmake (>= 3.13)
+* g++ (C++17 support)
 * libc6-dev
-* libpcap-dev (>=1.0)
-* libncurses-dev (>=6.0)
+* libpcap-dev (>= 1.0)
+* libncurses-dev (>= 6.0)
 * xxd
+* dpkg-dev (for the Debian package)
 
-Run the `build_all.sh` script to build both the debug and release versions as well as the .deb installer.
+Run the `build_all.sh` script to build both the Debug and Release versions as
+well as the `.deb` installer. The package is written to `build/release` with a
+name like `babyshark_<version>_<arch>.deb`.
+
+To build manually:
+
+```bash
+mkdir -p build/release
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --parallel
+cpack --config build/release/CPackConfig.cmake -G DEB
+```
+
+### CMake options
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `BABYSHARK_WEXTRA` | `OFF` | Enable `-Wextra` warnings. |
+| `BABYSHARK_WERROR` | `OFF` | Treat compiler warnings as errors. |
+| `BABYSHARK_SANITIZE` | `OFF` | Build with AddressSanitizer and UBSan. |
+| `BABYSHARK_DEB_SETCAP` | `ON` | Include the Debian `postinst` that grants capture capabilities. |
 
 The Debian package grants `cap_net_raw` and `cap_net_admin` to the installed
 binary in its `postinst` so capture works without root. Configure with
 `-DBABYSHARK_DEB_SETCAP=OFF` to omit that step. A plain `cmake --install`
 does not change capabilities.
+
+### Installing the Debian package
+
+```bash
+sudo dpkg -i build/release/babyshark_*.deb
+```
+
+The package installs to `/usr/sbin/babyshark`. Install `libcap2-bin` on the
+target if it is not already present so the maintainer script can apply the
+capture capabilities.
 
 ## Building with unit tests
 
@@ -73,6 +104,25 @@ the pcap directory:
 ./parsers/parser_tests
 ./parsers/parser_tests ../../parsers/tests/pcaps
 ```
+
+## Continuous integration
+
+Two equivalent pipelines are checked in:
+
+* `.gitlab-ci.yml` for GitLab CI/CD.
+* `.github/workflows/ci.yml` for GitHub Actions.
+
+Both initialize the `googletest-src` submodule, install the build
+dependencies, and run these jobs:
+
+* **Build (Debug and Release)** with warnings treated as errors. The Release
+  job also builds the Debian package and keeps it as an artifact.
+* **Parser tests** using `ctest`, with Cobertura coverage from `gcovr`.
+* **ASan/UBSan parser tests** in a sanitizer build. This job is allowed to
+  fail so a sanitizer finding is visible without blocking packaging.
+
+The GitLab pipeline also publishes `build/tests/coverage.xml` and the last
+test log as artifacts.
 
 
 Since this program requires root (sudo) access to open raw sockets, gdb needs to 

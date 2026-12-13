@@ -189,7 +189,7 @@ COMPLETED
   that still exist, so counters, capture filters and the last bandwidth
   reading survive [R] reloads just as they survive close/open.
 
-- Debian postinst grants capabilities safely. (was #11)
+- Debian postinst grants capabilities safely. (was packaging-flow item)
   scripts/postinst runs as root under dpkg and no longer calls sudo. It only
   acts for the configure phase, checks for the binary and setcap, and reports
   a warning instead of failing when capabilities cannot be set. CMakeLists.txt
@@ -197,6 +197,23 @@ COMPLETED
   leaves capabilities alone. The script remains the DEB control extra only,
   and BABYSHARK_DEB_SETCAP (default ON) controls whether it is packaged. The
   package depends on libcap2-bin, and README.md documents the option.
+
+- CI builds, packages and tests every change. (was #10)
+  .gitlab-ci.yml defines Debug and Release build jobs (the Release job also
+  produces the Debian package), a parser-test job that runs ctest and emits
+  Cobertura coverage with gcovr, and an allow_failure ASan/UBSan job.
+  .github/workflows/ci.yml mirrors those jobs for GitHub Actions. Both
+  pipelines initialize the googletest-src submodule, install the build
+  dependencies, and keep their artifacts for one week. README.md documents
+  the jobs and the CMake options they use.
+
+- Debian package metadata is complete. (was #11)
+  CMakeLists.txt now sets the package name, vendor, contact, summary,
+  description, homepage URL, licence file, section (net) and priority
+  (optional), and uses DEB-DEFAULT naming so the package is written as
+  babyshark_<version>_<arch>.deb. The capability postinst remains an
+  optional DEB control extra behind BABYSHARK_DEB_SETCAP, and README.md and
+  INSTALL describe the output name and installation.
 
 BY DESIGN (do not "fix")
 ------------------------
@@ -288,44 +305,37 @@ MEDIUM - ROBUSTNESS / UX
 
 LOW - BUILD, TESTS, PACKAGING, CLEANUP
 -------------------------------------
-10. No CI workflow.
-    .github/workflows/ is empty; add build (Debug/Release), parser tests,
-    and an optional ASan/UBSan job.
-
-11. CPack metadata is minimal.
-    Add description, section, homepage and maintainer fields.
-
-12. Legacy config compatibility undocumented.
+10. Legacy config compatibility undocumented.
     src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
     PktDef() defaults rather than old zero/false defaults. Document or
     preserve old behavior.
 
-13. Static-analysis nits remain.
+11. Static-analysis nits remain.
     Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
     advisories (mostly const-correctness and pass-by-value); optional.
 
-14. TCPPortToStr has no buffer-size parameter. (new)
+12. TCPPortToStr has no buffer-size parameter. (new)
     parsers/src/tcp_parser.cpp:174-258 - uses strcpy/sprintf. Safe with the
     current 16-byte caller buffer but fragile; prefer snprintf or return a
     std::string like UDPPortToStr.
 
-15. L3 truncates IPv6 addresses. (new)
+13. L3 truncates IPv6 addresses. (new)
     pages/src/page_l3.cpp:53,230-238 - the 19-column IP field cannot hold a
     39-character IPv6 literal. Widen it, abbreviate with "::", or split the
     row.
 
-16. StreamList::Sort() falls back to the last slot. (new)
+14. StreamList::Sort() falls back to the last slot. (new)
     src/streamlist.cpp:186-194 - if the selected pointer is not found,
     selection jumps to STREAM_MAX_COUNT-1 (often an empty slot). Prefer
     index 0 or a clamped previous index.
 
-17. PktParser::Parse stores an unclamped pktLenB. (new)
+15. PktParser::Parse stores an unclamped pktLenB. (new)
     parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from the caller
     length while only MIN(pktLen, ETH_MAX_PKT_LEN_B) bytes are copied.
     PortRecvRawPacket() now drops oversized frames before Parse(), but the
     parser is still a fragile boundary; clamp inside Parse() too.
 
-18. pcap setter results and activate warnings are ignored. (new)
+16. pcap setter results and activate warnings are ignored. (new)
     src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
@@ -336,5 +346,5 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
 
 RECOMMENDED ORDER
 -----------------
-Items 2-9 (robustness and parser correctness) first, then 10-11
-(build/test/CI/packaging). Items 1 and 12-18 are opportunistic.
+Items 2-9 (robustness and parser correctness) first. Items 1 and 10-16
+are opportunistic.

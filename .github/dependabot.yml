@@ -1,0 +1,23 @@
+# AI-assisted: portions of this file were generated or modified with AI
+# assistance (OpenCode / Big Pickle) and reviewed by the maintainer.
+# Licensed under the MIT License; see LICENSE and AI_USAGE.md.
+#
+# Keep the GitHub Actions used by CI and the googletest submodule current.
+# Dependabot opens a pull request, so the CI pipeline validates every update.
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "ci"
+
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"

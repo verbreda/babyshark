@@ -3,7 +3,7 @@
 # Licensed under the MIT License; see LICENSE and AI_USAGE.md.
 
 cmake_minimum_required(VERSION 3.13)
-project(babyshark VERSION 3.0 LANGUAGES CXX)
+project(babyshark VERSION 3.0.0 LANGUAGES CXX)
 
 find_program(XXD_BIN NAMES xxd)
 if(NOT XXD_BIN)
@@ -92,7 +92,7 @@ SET(CPACK_PACKAGE_DESCRIPTION_SUMMARY
 SET(CPACK_PACKAGE_DESCRIPTION
   "BabyShark is a text-based GUI network monitoring and debug tool for embedded Linux systems and terminals without a display manager. It monitors Ethernet streams, IPv4, ARP, IGMP and PTP traffic, provides a raw hex view, and can generate and transmit test packets.")
 SET(CPACK_PACKAGE_HOMEPAGE_URL
-  "https://gitlab.vihq.net/verbreda/netviewconsole")
+  "https://github.com/verbreda/babyshark")
 SET(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
 SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "David Verbree <david@verbree.org>")
 SET(CPACK_DEBIAN_PACKAGE_SECTION "net")

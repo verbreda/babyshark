@@ -513,6 +513,7 @@ bool PageL3::OnKeyPress(int ch)
         {
             GetData().SetWireStats();
         }
+        return true;
         break;
 
         case 'N':

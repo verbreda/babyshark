@@ -361,6 +361,18 @@ bool PageStats::OnKeyPress(int ch)
         return true;
         break;
 
+        case 'W':
+        if(GetData().IsWireStats())
+        {
+            GetData().SetDataStats();
+        }
+        else
+        {
+            GetData().SetWireStats();
+        }
+        return true;
+        break;
+
         default:
         break;
     };

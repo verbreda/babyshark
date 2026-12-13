@@ -1,0 +1,72 @@
+# AI-assisted: portions of this file were generated or modified with AI
+# assistance (OpenCode / Big Pickle) and reviewed by the maintainer.
+# Licensed under the MIT License; see LICENSE and AI_USAGE.md.
+#
+# Continuous delivery: pushing a tag such as v3.0.0 runs the parser tests,
+# builds the release binary and Debian package, and publishes them as a
+# GitHub Release.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Test, build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake xxd libpcap-dev libncurses-dev \
+            libcap2-bin dpkg-dev gcovr
+
+      - name: Configure tests
+        run: >
+          cmake -S . -B build/tests
+          -DCMAKE_BUILD_TYPE=tests
+
+      - name: Build and run tests
+        run: |
+          cmake --build build/tests --parallel
+          ctest --test-dir build/tests --output-on-failure
+
+      - name: Configure release
+        run: >
+          cmake -S . -B build/release
+          -DCMAKE_BUILD_TYPE=Release
+          -DBABYSHARK_WERROR=ON
+
+      - name: Build and package release
+        run: |
+          cmake --build build/release --parallel
+          cpack --config build/release/CPackConfig.cmake -G DEB
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" build/release/*.deb --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" build/release/*.deb \
+              --verify-tag \
+              --title "BabyShark $GITHUB_REF_NAME" \
+              --generate-notes
+          fi

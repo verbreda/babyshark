@@ -1,5 +1,7 @@
 # BabyShark
 
+[![CI](https://github.com/verbreda/babyshark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/verbreda/babyshark/actions/workflows/ci.yml)
+
 BabyShark is a text-based GUI network monitoring and debug tool. It is designed
 to be used on embedded linux systems where a display manager is not supported
 or X11 forwarding is too much of a pain or insecure. It fills the gap between
@@ -105,15 +107,15 @@ the pcap directory:
 ./parsers/parser_tests ../../parsers/tests/pcaps
 ```
 
-## Continuous integration
+## Continuous integration and delivery
 
 Two equivalent pipelines are checked in:
 
+* `.github/workflows/ci.yml` for GitHub Actions (the primary pipeline).
 * `.gitlab-ci.yml` for GitLab CI/CD.
-* `.github/workflows/ci.yml` for GitHub Actions.
 
 Both initialize the `googletest-src` submodule, install the build
-dependencies, and run these jobs:
+dependencies, and run these jobs on every push and pull request:
 
 * **Build (Debug and Release)** with warnings treated as errors. The Release
   job also builds the Debian package and keeps it as an artifact.
@@ -121,8 +123,13 @@ dependencies, and run these jobs:
 * **ASan/UBSan parser tests** in a sanitizer build. This job is allowed to
   fail so a sanitizer finding is visible without blocking packaging.
 
-The GitLab pipeline also publishes `build/tests/coverage.xml` and the last
-test log as artifacts.
+The GitHub pipeline also writes the coverage summary to the job summary page
+and uploads `coverage.xml`, the coverage text summary, and the last test log.
+Superseded runs on the same branch are cancelled automatically.
+
+Pushing a tag such as `v3.0.0` runs `.github/workflows/release.yml`, which
+repeats the parser tests, builds the Release binary and Debian package, and
+attaches the package to a GitHub Release.
 
 
 Since this program requires root (sudo) access to open raw sockets, gdb needs to 

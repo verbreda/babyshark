@@ -249,7 +249,7 @@ Status_t PortPCAP::PortClose()
 {
     StopCapture();
     StopTransmit();
-    m_mutex.lock();
+    m_pcapMutex.lock();
     if(m_pcap != NULL)
     {
         pcap_close(m_pcap);
@@ -260,14 +260,14 @@ Status_t PortPCAP::PortClose()
     RestoreRxOffloads();
     isActive = false;
     isTxActive = false;
-    m_mutex.unlock();
+    m_pcapMutex.unlock();
     return STATUS_OK;
 }
 
 Status_t PortPCAP::PortOpen()
 {
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_pcapMutex);
 
         if(m_pcap != NULL)
         {
@@ -370,7 +370,7 @@ Status_t PortPCAP::SetCaptureFilter(const char * filter)
     // privilege/device open) is needed just to validate a filter string.
     bpf_u_int32 net = PCAP_NETMASK_UNKNOWN;
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_pcapMutex);
         if (m_pcap != NULL)
         {
             net = m_pcapNet;
@@ -396,7 +396,7 @@ Status_t PortPCAP::SetCaptureFilter(const char * filter)
     // done below once the filter has been installed or rejected.
     pcap_close(pDead);
 
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_pcapMutex);
     // Apply immediately when the port is already open; otherwise PortOpen()
     // will install the stored string on the next open.
     if(m_pcap != NULL)
@@ -438,7 +438,7 @@ void PortPCAP::captureThread()
             // pcap handle to become readable instead of sleeping a few us.
             int fd = -1;
             {
-                std::lock_guard<std::mutex> lock(m_mutex);
+                std::lock_guard<std::mutex> lock(m_pcapMutex);
                 if(m_pcap != NULL)
                 {
                     fd = pcap_get_selectable_fd(m_pcap);
@@ -475,28 +475,32 @@ void PortPCAP::transmitThread()
         uint32_t periodUS = 1;
         bool injected = false;
 
+        // Hold the transmit-definition lock across injection so multiple TX
+        // threads emit packets in sequence-number order. RX does not use this
+        // lock; it only shares m_pcapMutex for the actual pcap call.
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            std::lock_guard<std::mutex> lock(m_txDefMutex);
             // Zero means no sleep between transmissions (maximum rate).
             periodUS = m_txPktDef.periodUS;
 
-            if(m_pcap != NULL)
+            uint16_t seqNo = m_txPktDef.def.ethHdr.seqNo;
+            m_txPktDef.def.ethHdr.seqNo++;
+
+            UNPACK_U32_ARR(payload, 0, (uint32_t)seqNo);
+
+            uint32_t fillLen = MIN(m_txPktDef.def.payloadLen,
+                (uint32_t)(sizeof(payload) - 4));
+            for(uint32_t i=4; i< fillLen; i++)
             {
-                uint16_t seqNo = m_txPktDef.def.ethHdr.seqNo;
-                m_txPktDef.def.ethHdr.seqNo++;
+                seqNo++;
+                payload[i] = (uint8_t)(seqNo & 0xFF);
+            }
 
-                UNPACK_U32_ARR(payload, 0, (uint32_t)seqNo);
-
-                uint32_t fillLen = MIN(m_txPktDef.def.payloadLen,
-                    (uint32_t)(sizeof(payload) - 4));
-                for(uint32_t i=4; i< fillLen; i++)
-                {
-                    seqNo++;
-                    payload[i] = (uint8_t)(seqNo & 0xFF);
-                }
-
-                uint32_t builtLen = m_txPktDef.def.Build(pPacket, payload);
-                if((builtLen > 0) && (builtLen <= sizeof(pPacket)))
+            uint32_t builtLen = m_txPktDef.def.Build(pPacket, payload);
+            if((builtLen > 0) && (builtLen <= sizeof(pPacket)))
+            {
+                std::lock_guard<std::mutex> pcapLock(m_pcapMutex);
+                if(m_pcap != NULL)
                 {
                     if(pcap_inject(m_pcap, pPacket, builtLen) == (int)builtLen)
                     {
@@ -572,7 +576,7 @@ uint32_t PortPCAP::PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS)
 
     uint32_t ret = 0;
 
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_pcapMutex);
 
     if(m_pcap != NULL)
     {
@@ -615,7 +619,7 @@ Status_t PortPCAP::StartTransmit()
 
     uint32_t noThreads = 0;
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_txDefMutex);
         if(m_txPktDef.name == "undefined")
         {
             return STATUS_OK;
@@ -709,7 +713,7 @@ void PortPCAP::StopTransmit()
 
 void PortPCAP::SetTxPacket(const PktDef & txPktDef)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_txDefMutex);
     m_txPktDef = txPktDef;
     if(m_txPktDef.def.ethHdr.srcMac.IsZero())
     {

@@ -52,12 +52,13 @@ PageProtos::~PageProtos()
 void PageProtos::DrawSubModeBar()
 {
     int row = SUBPAGE_MODE_ROW;
-    int col = 0;
 
+    // Match the main mode bar's fixed-size slots so clicks land on the
+    // visible label.
     SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
-    mvwprintw(m_pWin, row, col, "  %-*s", 1, " ");
-    col = 1;
-    
+    mvwhline(m_pWin, row, 0, ' ', m_pageCols);
+
+    int col = MENU_BAR_START_COL;
     for(uint32_t i = 0; i < m_subPages.size(); i++)
     {
         if(m_currentPageIdx == i)
@@ -69,10 +70,9 @@ void PageProtos::DrawSubModeBar()
             SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
         }
 
-
-        uint32_t pad = (8 - m_subPages[i]->Title().size())/2;
-        mvwprintw(m_pWin, row, col, " %*s%*s", pad, m_subPages[i]->Title().c_str(), pad, " ");
-        col+=6; 
+        std::string item = MenuBarItemText(m_subPages[i]->Title());
+        mvwprintw(m_pWin, row, col, "%s", item.c_str());
+        col += MENU_BAR_SLOT_WIDTH;
     }
 
     SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
@@ -83,16 +83,16 @@ void PageProtos::DrawSubModeBar()
 
 bool PageProtos::OnSubModeBarClicked(int c)
 {
-    int col = 1;
-    
+    int col = MENU_BAR_START_COL;
+
     for(uint32_t i = 0; i < m_subPages.size(); i++)
     {
-        if((c >= col) && (c <= (col+6)))
+        if((c >= col) && (c < (col + MENU_BAR_SLOT_WIDTH)))
         {
             m_currentPageIdx = i;
             return true;
         }
-        col+=6;
+        col += MENU_BAR_SLOT_WIDTH;
     }
     return false;
 }

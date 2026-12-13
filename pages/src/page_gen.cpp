@@ -302,7 +302,7 @@ bool PageGen::OnKeyPress(int ch)
             if(pSelectedPort != NULL)
             {
                 //TX thread owns the live definition; modify a copy and let
-                //SetTxPacket() install it under the port mutex.
+                //SetTxPacket() install it under the TX-definition mutex.
                 PktDef def = pSelectedPort->TxPacket();
                 if(ch == 'R')
                 {

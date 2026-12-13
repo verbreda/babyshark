@@ -9,16 +9,16 @@ Items marked "(new)" were added after a full source review.
 COMPLETED
 ---------
 - Capture thread start is now idempotent.
-  src/port.cpp:527-570 - StartCapture() takes m_captureMutex, refuses to
+  src/port.cpp:531-569 - StartCapture() takes m_captureMutex, refuses to
   start when isActive is set, and reaps a stale joinable handle before
   replacing it. StopCapture() uses the same mutex so only one path joins.
-  Guards are in src/port.h:75-78.
+  Guards are in src/port.h:85-86.
 
 - Transmit-thread bookkeeping is now synchronized.
-  src/port.h:80-86, src/port.cpp:598-690 - m_txMutex serializes
+  src/port.h:88-94, src/port.cpp:609-700 - m_txMutex serializes
   StartTransmit()/StopTransmit() and guards m_noTxThreads and
-  m_transmitThreadRef. It is separate from m_mutex so a join never waits
-  on a transmit thread that is inside pcap_inject().
+  m_transmitThreadRef. It is separate from the pcap and TX-definition
+  mutexes so a join never waits on a transmit thread inside pcap_inject().
 
 - PortList access is now consistently locked.
   src/port_list.h:40-190, src/port_list.cpp:39-145 - m_mutex is a
@@ -88,7 +88,7 @@ COMPLETED
   note on oversized frames).
 
 - TX payload bytes now use the full 0x00-0xFF range. (was #17)
-  src/port.cpp:399-404 - the pattern uses (seqNo & 0xFF) instead of %255.
+  src/port.cpp:492-497 - the pattern uses (seqNo & 0xFF) instead of %255.
 
 - Parser tests build against real GoogleTest and run under CTest. (was #19)
   CMakeLists.txt:44-51 enables testing at the top level, while
@@ -112,12 +112,12 @@ COMPLETED
   snap length, promiscuous mode and immediate delivery, and disables GRO/LRO
   after the handle is fully configured (src/port.cpp:106-153) so frames are
   not aggregated. Capture rejects any frame larger than ETH_MAX_PKT_LEN_B
-  (src/port.cpp:568-596); see the BY DESIGN note on oversized frames.
+  (src/port.cpp:572-603); see the BY DESIGN note on oversized frames.
 
 - Per-interface RX error counters are exposed. (new)
   src/pktstats.h:69-70,90-91,121-133 adds m_oversizePkts/m_unsupportedPkts
   with AddOversizePkt()/AddUnsupportedPkt() and read accessors; both are
-  cleared and copied with the rest of PktStats. src/port.cpp:586-592 counts
+  cleared and copied with the rest of PktStats. src/port.cpp:590-596 counts
   frames whose caplen exceeds ETH_MAX_PKT_LEN_B as oversize, and
   src/data.cpp:167-170 counts frames that Parse() rejects and that are not
   recognised fragments as unsupported. PageStats
@@ -144,6 +144,27 @@ COMPLETED
   and permission failures are ignored silently instead of writing perror()
   text into the ncurses screen.
 
+- Capture and transmit use separate pcap and TX-definition locks. (was #1)
+  src/port.h:64-72 splits the old m_mutex into m_txDefMutex (transmit
+  definition and sequence number) and m_pcapMutex (pcap handle and filter
+  state). src/port.cpp:572-603 holds m_pcapMutex only around pcap_next_ex(),
+  and src/port.cpp:466-529 builds a frame under m_txDefMutex and holds
+  m_pcapMutex only around pcap_inject(). PortOpen/PortClose and
+  SetCaptureFilter use m_pcapMutex. RX no longer waits for frame
+  construction; RX and TX still serialize only for the actual libpcap call.
+  TX keeps m_txDefMutex through injection so multiple transmit threads still
+  emit in sequence-number order. The remaining per-packet PktParser copies
+  are tracked in open item 3.
+
+- Mode-bar labels and hitboxes share one geometry. (was #4)
+  pages/src/draw_common.h:40-46 defines MENU_BAR_START_COL,
+  MENU_BAR_TEXT_WIDTH, MENU_BAR_SLOT_WIDTH and MenuBarItemText().
+  Pages::DrawModeBar()/OnModeBarClicked() (pages/src/pages.cpp:341-383) and
+  PageProtos::DrawSubModeBar()/OnSubModeBarClicked()
+  (pages/src/page_protos.cpp:52-97) draw the same 7-column slots and use
+  half-open [col, col + slot) click ranges. The main bar stays within 80
+  columns (11 x 7 + 1) and the sub-bar no longer uses the extra <= bound.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -160,25 +181,17 @@ BY DESIGN (do not "fix")
   being folded into parsed-traffic totals.
 
 - Oversized frames are dropped, not truncated.
-  src/port.cpp:568-600 - frames with caplen > ETH_MAX_PKT_LEN_B (2048) are
+  src/port.cpp:572-603 - frames with caplen > ETH_MAX_PKT_LEN_B (2048) are
   counted with RxStats.OversizePkts() and discarded so a truncated frame
   never reaches the parser. The limit is the parser buffer size, not the
   interface MTU. The counter surfaces any jumbo, loopback or remaining
   offload-aggregated frame that exceeds it; dropping instead of clamping is
   intended.
 
-HIGH - CORRECTNESS / CONCURRENCY
---------------------------------
-1. Hot-path lock contention and copies.
-   src/port.cpp:466-511 (TX) and :420-464 (RX) share one m_mutex,
-   serializing RX/TX per port. src/data.cpp:154-190 takes Log/Stream/Stats
-   locks and copies PktParser for every packet. Split the pcap-handle lock
-   from the TX-definition lock; consider SPSC handoff or atomic counters.
-
 MEDIUM - ROBUSTNESS / UX
 ------------------------
 
-2. Per-interface bandwidth is tied to drawing the Stats page. (new)
+1. Per-interface bandwidth is tied to drawing the Stats page. (new)
    pages/src/page_stats.cpp:292-300 calls Ports.UpdateStats() on every draw,
    while Data::UpdateStats() (src/data.cpp:214-219) no longer touches ports.
    Consequences: (a) while screen updates are paused, capture stops updating
@@ -189,46 +202,49 @@ MEDIUM - ROBUSTNESS / UX
    consumer sees stale values. Move the update into Data::UpdateStats() and
    call UpdateBandwidth() for every port (updateTime() clears idle bins).
 
-3. PortList::UpdateStats() relies on an external lock. (new)
+2. PortList::UpdateStats() relies on an external lock. (new)
    src/port_list.cpp:49-62, src/port_list.h:121 - the public method iterates
    the raw vector without taking m_mutex and is only safe because
    PageStats::DrawData() holds LockPortList(). Take the recursive mutex inside
    so other callers cannot race QueryInterfaces().
 
-4. Mode-bar hitboxes don't match labels.
-   pages/src/pages.cpp:374 uses < col+6 while labels occupy ~9-10 columns;
-   pages/src/page_protos.cpp:90 still uses <=, so the two bars behave
-   inconsistently.
+3. Per-packet PktParser copies remain. (new)
+   src/data.cpp:171-190, src/loglist.cpp:57, src/streamlist.cpp:92 - every
+   packet retained in the log or matched into a stream deep-copies the
+   ~2 KB PktParser (headers plus lastPacket). This is separate from the now-
+   split pcap locks; removing it needs shared packet buffers or move-aware
+   storage in LogList/StreamItem. Lower priority unless high-rate captures
+   show CPU cost.
 
-5. Signal-path terminal restore isn't async-signal-safe.
+4. Signal-path terminal restore isn't async-signal-safe.
     src/main.cpp:76-85 - endwin() from a signal handler works in practice
     but isn't guaranteed; a self-pipe plus restore in the GUI loop would be
     fully safe.
 
-6. MaxTxThreads() counts logical CPUs only.
+5. MaxTxThreads() counts logical CPUs only.
     src/port.h:46-55 - hardware_concurrency() ignores cgroup quotas and CPU
     affinity, so containers can still oversubscribe. Consider a
     cgroup/affinity-aware limit.
 
-7. PagePTP is dead code.
+6. PagePTP is dead code.
     No MODE_PTP or construction/dispatch. pages/src/page_ptp.cpp:111-114
     returns GetRowCount()==0 and GetSelectedIdx() reads ARP data; DrawData()
     advertises "[C]lear data" while every handler is a no-op. Wire it into
     the Protos pages with real PTP data hooks, or remove it.
 
-8. IGMPv3 aux-data length uses word count as bytes. (new)
+7. IGMPv3 aux-data length uses word count as bytes. (new)
     parsers/src/igmp_parser.cpp:163-194 - Aux Data Len is in 32-bit words
     per RFC 3376, but the code compares/adds it as bytes; the check at :164
     also runs before the fixed 8-byte record body is consumed. Skip
     auxDataLen*4 after the source list and validate there.
 
-9. IGMP QQIC is scaled by 100. (new)
+8. IGMP QQIC is scaled by 100. (new)
     parsers/src/igmp_parser.cpp:116-125 - QQIC is in seconds, but both
     branches multiply by 100 while the field is documented as seconds
     (igmp_parser.h:121). Store seconds or rename to centiseconds. (Max Resp
     Time x100 is correct: 1/10 s -> ms.)
 
-10. IPv6 extension headers are not traversed. (new)
+9. IPv6 extension headers are not traversed. (new)
     parsers/src/ipv6_parser.cpp:60-130 and pkt_parser.cpp:119-157 - the
     base Next Header value is used directly. The Fragment header (44) is
     now decoded for metadata, but upper-layer headers behind it are not
@@ -236,70 +252,70 @@ MEDIUM - ROBUSTNESS / UX
     (60) are still treated as transport, so UDP/TCP/ICMPv6 is not decoded.
     Walk the chain; jumbograms are still rejected at ipv6_parser.cpp:55-58.
 
-11. PTP v2 correctionField ignores its sign. (new)
+10. PTP v2 correctionField ignores its sign. (new)
     parsers/src/ptp_parser.cpp:536-544 - correctionField is a signed
     48-bit fixed-point value but is read unsigned, so negative corrections
     become huge positive nanoseconds. Sign-extend before adding the 16-bit
     fraction. (v1 decode is still a WIP placeholder at :798.)
 
-12. Capture-filter validation assumes Ethernet. (new)
+11. Capture-filter validation assumes Ethernet. (new)
     src/port.cpp:380 - SetCaptureFilter() compiles against
     pcap_open_dead(DLT_EN10MB, ...) even when the live handle is radiotap,
     Linux cooked or Bluetooth. Filters valid for the real DLT can be
     rejected. Use pcap_datalink(m_pcap) when open, or defer validation.
 
-13. StartTransmit() reports success without starting. (new)
-    src/port.cpp:610-614 - returns STATUS_OK for the "undefined" packet
+12. StartTransmit() reports success without starting. (new)
+    src/port.cpp:621-624 - returns STATUS_OK for the "undefined" packet
     definition before creating threads or setting isTxActive. PageGen
     pre-checks the name (pages/src/page_gen.cpp:281); other callers would
     be misled. Return STATUS_ERROR or a distinct result.
 
 LOW - BUILD, TESTS, PACKAGING, CLEANUP
 -------------------------------------
-14. No CI workflow.
+13. No CI workflow.
     .github/workflows/ is empty; add build (Debug/Release), parser tests,
     and an optional ASan/UBSan job.
 
-15. Packaging flow is brittle.
+14. Packaging flow is brittle.
     scripts/postinst uses sudo setcap (it already runs as root), and CMake
     install(CODE) runs it on the install host. Make it non-sudo/idempotent,
     gate it behind an option, and keep it only as the deb control extra.
 
-16. CPack metadata is minimal.
+15. CPack metadata is minimal.
     Add description, section, homepage and maintainer fields.
 
-17. Legacy config compatibility undocumented.
+16. Legacy config compatibility undocumented.
     src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
     PktDef() defaults rather than old zero/false defaults. Document or
     preserve old behavior.
 
-18. Static-analysis nits remain.
+17. Static-analysis nits remain.
     Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
     advisories (mostly const-correctness and pass-by-value); optional.
 
-19. TCPPortToStr has no buffer-size parameter. (new)
+18. TCPPortToStr has no buffer-size parameter. (new)
     parsers/src/tcp_parser.cpp:174-258 - uses strcpy/sprintf. Safe with the
     current 16-byte caller buffer but fragile; prefer snprintf or return a
     std::string like UDPPortToStr.
 
-20. L3 truncates IPv6 addresses. (new)
+19. L3 truncates IPv6 addresses. (new)
     pages/src/page_l3.cpp:53,230-238 - the 19-column IP field cannot hold a
     39-character IPv6 literal. Widen it, abbreviate with "::", or split the
     row.
 
-21. StreamList::Sort() falls back to the last slot. (new)
+20. StreamList::Sort() falls back to the last slot. (new)
     src/streamlist.cpp:186-194 - if the selected pointer is not found,
     selection jumps to STREAM_MAX_COUNT-1 (often an empty slot). Prefer
     index 0 or a clamped previous index.
 
-22. PktParser::Parse stores an unclamped pktLenB. (new)
+21. PktParser::Parse stores an unclamped pktLenB. (new)
     parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from the caller
     length while only MIN(pktLen, ETH_MAX_PKT_LEN_B) bytes are copied.
     PortRecvRawPacket() now drops oversized frames before Parse(), but the
     parser is still a fragile boundary; clamp inside Parse() too.
 
-23. pcap setter results and activate warnings are ignored. (new)
-    src/port.cpp:283-308 - pcap_set_snaplen(), pcap_set_promisc() and
+22. pcap setter results and activate warnings are ignored. (new)
+    src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
     supported) is treated as plain success. Check the setters and surface
@@ -307,7 +323,7 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
     pcap_set_immediate_mode() needs libpcap >= 1.5 while README.md and the
     CPack dependency still say >= 1.0; update the stated minimum.
 
-24. Stats page polish and counter lifetime. (new)
+23. Stats page polish and counter lifetime. (new)
     pages/src/page_stats.h has no trailing newline; the "Bytes"/"BW" headers
     omit the units used by the L2/L3 headers and the byte columns always show
     data bytes regardless of the global wire/data toggle; the page handles
@@ -318,6 +334,6 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
 
 RECOMMENDED ORDER
 -----------------
-Item 1 (capture-path locking) first, then 2-3 (statistics display and update
-plumbing), then 4-13 (parser correctness and hardening), then 14-16
-(build/test/CI/packaging). Items 17-24 are opportunistic.
+Items 1-2 (statistics display and update plumbing) first, then 4-12
+(robustness and parser correctness), then 13-15
+(build/test/CI/packaging). Items 3 and 16-23 are opportunistic.

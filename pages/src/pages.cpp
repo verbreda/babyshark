@@ -340,16 +340,16 @@ void Pages::DrawStatusBar()
 
 bool Pages::OnModeBarClicked(int c)
 {
-    int col = 1;
+    int col = MENU_BAR_START_COL;
 
     for(Mode_e m = MODE_IFACES; m < MODE_COUNT; ++m)
     {
-        if((c >= col) && (c < (col+6)))
+        if((c >= col) && (c < (col + MENU_BAR_SLOT_WIDTH)))
         {
             ChangeMode(m);
             return true;
         }
-        col+=6;
+        col += MENU_BAR_SLOT_WIDTH;
     }
     return false;
 }
@@ -357,12 +357,13 @@ bool Pages::OnModeBarClicked(int c)
 void Pages::DrawModeBar()
 {
     int row = MAIN_MODE_ROW;
-    int col = 0;
 
+    // Clear the whole row with the menu background, then draw one fixed-size
+    // slot per mode. This keeps the visible labels and mouse hitboxes aligned.
     SetThemeColor(THEME_COLOR_MENU_FG, THEME_COLOR_MENU_BG);
-    mvwprintw(m_pWin, row, col, "  %-*s", 1, " ");
-    col = 1;
+    mvwhline(m_pWin, row, 0, ' ', m_pageCols);
 
+    int col = MENU_BAR_START_COL;
     for(Mode_e m = MODE_IFACES; m < MODE_COUNT; ++m)
     {
         if(m_mode == m)
@@ -374,15 +375,11 @@ void Pages::DrawModeBar()
             SetThemeColor(THEME_COLOR_MENU_FG, THEME_COLOR_MENU_BG);
         }
 
-        size_t titleLen = m_pages[m]->Title().size();
-        uint32_t pad = (titleLen < 8) ? (uint32_t)((8 - titleLen)/2) : 0;
-        mvwprintw(m_pWin, row, col, " %*s%*s", pad, m_pages[m]->Title().c_str(), pad, " ");
-
-        col+=6;
+        std::string item = MenuBarItemText(m_pages[m]->Title());
+        mvwprintw(m_pWin, row, col, "%s", item.c_str());
+        col += MENU_BAR_SLOT_WIDTH;
     }
 
-    SetThemeColor(THEME_COLOR_MENU_FG, THEME_COLOR_MENU_BG);
-    mvwprintw(m_pWin, row, col, "  %-*s", m_pageCols-col-2, " ");
     SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
 }
 

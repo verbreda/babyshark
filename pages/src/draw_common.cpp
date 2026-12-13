@@ -46,6 +46,16 @@ uint32_t HexViewRowCount(uint32_t pktLenB)
     return (pktLenB + (HEX_BYTES_PER_ROW - 1)) / HEX_BYTES_PER_ROW;
 }
 
+std::string MenuBarItemText(const std::string &title)
+{
+    std::string text = title.substr(0, MENU_BAR_TEXT_WIDTH);
+    size_t leftPad = (MENU_BAR_TEXT_WIDTH - text.size()) / 2;
+    size_t rightPad = MENU_BAR_TEXT_WIDTH - text.size() - leftPad;
+
+    return " " + std::string(leftPad, ' ') + text +
+        std::string(rightPad, ' ');
+}
+
 void SetColorsEnabled(bool enabled)
 {
     g_colorsEnabled = enabled;

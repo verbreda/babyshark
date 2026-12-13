@@ -61,7 +61,14 @@ typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t
 
 class PortPCAP
 {
-    std::mutex m_mutex;
+    // Guards the transmit definition and its sequence number. It is never
+    // held across a libpcap call, so building a frame cannot block reception.
+    std::mutex m_txDefMutex;
+
+    // Guards m_pcap and all associated libpcap/filter state. RX and TX take
+    // this only around pcap_next_ex()/pcap_inject() and filter updates.
+    std::mutex m_pcapMutex;
+
     pcap_t* m_pcap;
     struct bpf_program m_pcapFilter;
     bpf_u_int32 m_pcapMask;
@@ -72,21 +79,22 @@ class PortPCAP
     char m_pcap_errbuf[PCAP_ERRBUF_SIZE];
     PktDef m_txPktDef;
 
-    // Serializes capture-thread start/stop. Kept separate from m_mutex because
-    // joining must not block the capture thread, which also takes m_mutex.
+    // Serializes capture-thread start/stop. Kept separate from the pcap and
+    // TX-definition mutexes because joining must not block a thread that
+    // holds either of them.
     std::mutex m_captureMutex;
     std::thread m_captureThreadRef;
 
     // Serializes transmit-thread start/stop and guards m_noTxThreads and
-    // m_transmitThreadRef. Separate from m_mutex for the same reason: a join
-    // must not wait on the transmit thread's use of m_mutex.
+    // m_transmitThreadRef. Separate from the pcap and TX-definition mutexes
+    // for the same reason: a join must not wait on a thread that holds them.
     std::mutex m_txMutex;
     uint32_t m_noTxThreads;
     // Sized at runtime to the actual number of transmit threads started.
     std::vector<std::thread> m_transmitThreadRef;
 
     // Set when PortOpen() disabled GRO/LRO so PortClose() can restore the
-    // host interface settings. Guarded by m_mutex.
+    // host interface settings. Guarded by m_pcapMutex.
     bool m_groOffloadWasDisabled;
     bool m_lroOffloadWasDisabled;
 
@@ -119,11 +127,12 @@ class PortPCAP
     void SetRxCallback(fPCAPRecvCallback rxCallback, void * pRef);
     void SetTxCallback(fPCAPTransmitCallback txCallback, void * pRef);
 
-    // Return a snapshot under the mutex: callers must not touch m_txPktDef
-    // directly while the transmit thread is updating its sequence number.
+    // Return a snapshot under m_txDefMutex: callers must not touch
+    // m_txPktDef directly while the transmit thread updates its sequence
+    // number.
     PktDef TxPacket()
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_txDefMutex);
         return m_txPktDef;
     }
     void SetTxPacket(const PktDef &txPktDef);

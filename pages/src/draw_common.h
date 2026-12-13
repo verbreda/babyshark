@@ -26,6 +26,7 @@ SOFTWARE.
 #define DRAW_COMMON_H
 
 #include <ncurses.h>
+#include <string>
 #include "common.h"
 #include "ipv4_address.h"
 #include "mac_address.h"
@@ -35,6 +36,14 @@ SOFTWARE.
 
 #define COL_S_WIDTH 2
 #define COL_S 0
+
+// Shared mode-bar geometry. A slot is one leading space plus a fixed-width
+// title field, so the draw code and mouse hitboxes use exactly the same area.
+#define MENU_BAR_START_COL 1
+#define MENU_BAR_TEXT_WIDTH 6
+#define MENU_BAR_SLOT_WIDTH (1 + MENU_BAR_TEXT_WIDTH)
+
+std::string MenuBarItemText(const std::string &title);
 
 #define COLOR_BRIGHT (1<<3)
 

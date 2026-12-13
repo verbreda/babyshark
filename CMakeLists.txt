@@ -39,6 +39,13 @@ if(BABYSHARK_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
+# The Debian package grants cap_net_raw/cap_net_admin in its postinst so the
+# installed binary can capture without root. Disable this when a package
+# should not modify capabilities on the target system.
+option(BABYSHARK_DEB_SETCAP
+  "Grant capture capabilities to the installed binary in the DEB postinst"
+  ON)
+
 add_compile_definitions(VERSION=\"${CMAKE_PROJECT_VERSION}\")
 
 if (CMAKE_BUILD_TYPE MATCHES "tests")
@@ -74,14 +81,14 @@ COMPONENT linapp
 DESTINATION "/usr/sbin"
 CONFIGURATIONS Release Debug)
 
-install(CODE 
-COMPONENT linapp 
-"execute_process(COMMAND ${CMAKE_SOURCE_DIR}/scripts/postinst)")
-
 # Build debian package
 SET(CPACK_GENERATOR "DEB")
 SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "David Verbree") #required
-SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libpcap-dev (>=1.0), libncurses-dev (>=6.0), libc6-dev (>=2.0)")
-SET(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_SOURCE_DIR}/scripts/postinst;")
+SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libpcap-dev (>=1.0), libncurses-dev (>=6.0), libc6-dev (>=2.0), libcap2-bin")
+if(BABYSHARK_DEB_SETCAP)
+  # Debian runs this control file as root after unpacking, so capability
+  # changes happen on the target system rather than on the install host.
+  SET(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_SOURCE_DIR}/scripts/postinst;")
+endif()
 INCLUDE(CPack)
 

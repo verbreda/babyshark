@@ -189,6 +189,15 @@ COMPLETED
   that still exist, so counters, capture filters and the last bandwidth
   reading survive [R] reloads just as they survive close/open.
 
+- Debian postinst grants capabilities safely. (was #11)
+  scripts/postinst runs as root under dpkg and no longer calls sudo. It only
+  acts for the configure phase, checks for the binary and setcap, and reports
+  a warning instead of failing when capabilities cannot be set. CMakeLists.txt
+  no longer invokes the script from install(CODE), so a local cmake --install
+  leaves capabilities alone. The script remains the DEB control extra only,
+  and BABYSHARK_DEB_SETCAP (default ON) controls whether it is packaged. The
+  package depends on libcap2-bin, and README.md documents the option.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -283,45 +292,40 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
     .github/workflows/ is empty; add build (Debug/Release), parser tests,
     and an optional ASan/UBSan job.
 
-11. Packaging flow is brittle.
-    scripts/postinst uses sudo setcap (it already runs as root), and CMake
-    install(CODE) runs it on the install host. Make it non-sudo/idempotent,
-    gate it behind an option, and keep it only as the deb control extra.
-
-12. CPack metadata is minimal.
+11. CPack metadata is minimal.
     Add description, section, homepage and maintainer fields.
 
-13. Legacy config compatibility undocumented.
+12. Legacy config compatibility undocumented.
     src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
     PktDef() defaults rather than old zero/false defaults. Document or
     preserve old behavior.
 
-14. Static-analysis nits remain.
+13. Static-analysis nits remain.
     Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
     advisories (mostly const-correctness and pass-by-value); optional.
 
-15. TCPPortToStr has no buffer-size parameter. (new)
+14. TCPPortToStr has no buffer-size parameter. (new)
     parsers/src/tcp_parser.cpp:174-258 - uses strcpy/sprintf. Safe with the
     current 16-byte caller buffer but fragile; prefer snprintf or return a
     std::string like UDPPortToStr.
 
-16. L3 truncates IPv6 addresses. (new)
+15. L3 truncates IPv6 addresses. (new)
     pages/src/page_l3.cpp:53,230-238 - the 19-column IP field cannot hold a
     39-character IPv6 literal. Widen it, abbreviate with "::", or split the
     row.
 
-17. StreamList::Sort() falls back to the last slot. (new)
+16. StreamList::Sort() falls back to the last slot. (new)
     src/streamlist.cpp:186-194 - if the selected pointer is not found,
     selection jumps to STREAM_MAX_COUNT-1 (often an empty slot). Prefer
     index 0 or a clamped previous index.
 
-18. PktParser::Parse stores an unclamped pktLenB. (new)
+17. PktParser::Parse stores an unclamped pktLenB. (new)
     parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from the caller
     length while only MIN(pktLen, ETH_MAX_PKT_LEN_B) bytes are copied.
     PortRecvRawPacket() now drops oversized frames before Parse(), but the
     parser is still a fragile boundary; clamp inside Parse() too.
 
-19. pcap setter results and activate warnings are ignored. (new)
+18. pcap setter results and activate warnings are ignored. (new)
     src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
@@ -332,5 +336,5 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
 
 RECOMMENDED ORDER
 -----------------
-Items 2-9 (robustness and parser correctness) first, then 10-12
-(build/test/CI/packaging). Items 1 and 13-19 are opportunistic.
+Items 2-9 (robustness and parser correctness) first, then 10-11
+(build/test/CI/packaging). Items 1 and 12-18 are opportunistic.

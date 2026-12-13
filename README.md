@@ -35,6 +35,11 @@ The following prerequites must be installed:
 
 Run the `build_all.sh` script to build both the debug and release versions as well as the .deb installer.
 
+The Debian package grants `cap_net_raw` and `cap_net_admin` to the installed
+binary in its `postinst` so capture works without root. Configure with
+`-DBABYSHARK_DEB_SETCAP=OFF` to omit that step. A plain `cmake --install`
+does not change capabilities.
+
 ## Building with unit tests
 
 The following additional prerequisites are required for the unit-test build:

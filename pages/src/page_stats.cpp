@@ -57,28 +57,40 @@ SOFTWARE.
 
 
 
-static const std::string g_colHeaders1[] =
+static const std::string g_colWireHeaders1[] =
 {
     "",
     "",
     "",
+    "Wire",
+    "Packets",
+    "BW",
+    "Oversz",
+    "Unsup"
+};
+
+static const std::string g_colDataHeaders1[] =
+{
     "",
     "",
     "",
-    "",
-    ""
+    "Data",
+    "Packets",
+    "BW",
+    "Oversz",
+    "Unsup"
 };
 
 static const std::string g_colHeaders2[] =
 {
     "Id",
-    "Interface",
+    "IF",
     "Dir",
     "Bytes",
-    "Pkts",
-    "BW",
-    "Oversz",
-    "Unsup"
+    "no.",
+    "bps",
+    "no.",
+    "no."
 };
 
 static const uint32_t g_colWidths[] =
@@ -133,7 +145,14 @@ Align PageStats::GetColumnAlignment(uint32_t colIdx)
 
 std::string PageStats::GetColumnHeader1(uint32_t colIdx)
 {
-    return g_colHeaders1[colIdx];
+    if(GetData().IsWireStats())
+    {
+        return g_colWireHeaders1[colIdx];
+    }
+    else
+    {
+        return g_colDataHeaders1[colIdx];
+    }
 }
 
 std::string PageStats::GetColumnHeader2(uint32_t colIdx)
@@ -186,7 +205,9 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
                 break;
 
                 case COL_IDX_BYTES:
-                Base10ToSIStr(pEntry->RxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(GetData().IsWireStats() ?
+                    pEntry->RxStats.TotalWireBytes() :
+                    pEntry->RxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
@@ -229,7 +250,9 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
                 break;
 
                 case COL_IDX_BYTES:
-                Base10ToSIStr(pEntry->TxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(GetData().IsWireStats() ?
+                    pEntry->TxStats.TotalWireBytes() :
+                    pEntry->TxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
@@ -308,6 +331,26 @@ bool PageStats::OnKeyPress(int ch)
 {
     switch(ch)
     {
+        case KEY_HOME:
+        GetData().Ports.Home();
+        return true;
+        break;
+
+        case KEY_END:
+        GetData().Ports.End();
+        return true;
+        break;
+
+        case KEY_PPAGE:
+        GetData().Ports.PageUp();
+        return true;
+        break;
+
+        case KEY_NPAGE:
+        GetData().Ports.PageDown();
+        return true;
+        break;
+
         case KEY_UP:
         GetData().Ports.LineUp();
         return true;

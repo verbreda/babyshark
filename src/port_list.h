@@ -34,6 +34,7 @@ SOFTWARE.
 #include <stdio.h>
 #include <stdlib.h>
 #include "port.h"
+#include "constants.h"
 #include <vector>
 #include <mutex>
 #include <string>
@@ -130,6 +131,29 @@ class PortList : public std::vector<PortPCAP*>
     {
         std::lock_guard<std::recursive_mutex> lock(m_mutex);
         m_selectedIdx = Base::empty() ? 0 : (uint32_t)(Base::size() - 1);
+    }
+
+    void PageUp()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        m_selectedIdx =
+            (m_selectedIdx >= PAGE_SCROLL_DEFAULT_COUNT) ?
+            m_selectedIdx - PAGE_SCROLL_DEFAULT_COUNT :
+            0;
+    }
+
+    void PageDown()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        if(Base::empty())
+        {
+            m_selectedIdx = 0;
+            return;
+        }
+        m_selectedIdx =
+            (m_selectedIdx + PAGE_SCROLL_DEFAULT_COUNT < (uint32_t)Base::size()) ?
+            m_selectedIdx + PAGE_SCROLL_DEFAULT_COUNT :
+            (uint32_t)(Base::size() - 1);
     }
 
     void LineUp() 

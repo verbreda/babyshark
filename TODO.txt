@@ -179,6 +179,16 @@ COMPLETED
   PageStats::DrawData() (pages/src/page_stats.cpp:292-299) still holds
   LockPortList() only around the table draw and no longer drives updates.
 
+- Stats page polish and counter lifetime are consistent. (was #20)
+  pages/src/page_stats.h ends with a newline. The two header rows now label
+  the wire/data byte column, packet and error counts, and bandwidth units
+  (Bytes/bps, no.) like the L2/L3 pages, and the RX/TX byte columns follow
+  Data::IsWireStats() instead of always showing data bytes. PageStats handles
+  Home/End/Page Up/Page Down through new PortList::PageUp()/PageDown()
+  accessors. PortList::QueryInterfaces() reuses PortPCAP objects for names
+  that still exist, so counters, capture filters and the last bandwidth
+  reading survive [R] reloads just as they survive close/open.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -320,16 +330,7 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
     pcap_set_immediate_mode() needs libpcap >= 1.5 while README.md and the
     CPack dependency still say >= 1.0; update the stated minimum.
 
-20. Stats page polish and counter lifetime. (new)
-    pages/src/page_stats.h has no trailing newline; the "Bytes"/"BW" headers
-    omit the units used by the L2/L3 headers and the byte columns always show
-    data bytes regardless of the global wire/data toggle; the page handles
-    only KEY_UP/KEY_DOWN (Home/End/Page keys work on the other tables);
-    interface counters survive PortClose()/PortOpen() but reset on [R]
-    reload; and GetHeaderCount() returns 2 while g_colHeaders1 is empty, so
-    the first header row is blank. Document or make these consistent.
-
 RECOMMENDED ORDER
 -----------------
 Items 2-9 (robustness and parser correctness) first, then 10-12
-(build/test/CI/packaging). Items 1 and 13-20 are opportunistic.
+(build/test/CI/packaging). Items 1 and 13-19 are opportunistic.

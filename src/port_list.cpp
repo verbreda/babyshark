@@ -82,12 +82,18 @@ Status_t PortList::QueryInterfaces()
 
     m_lastQueryError.clear();
 
-    for(auto it = begin(); it != end(); it++)
+    // Close every port before rebuilding the list, but keep the existing
+    // objects until the new device list is walked so counters and capture
+    // filters survive a reload for interfaces that still exist. Unmatched
+    // objects are deleted below.
+    std::vector<PortPCAP*> previous;
+    previous.reserve(Base::size());
+    for(auto it = Base::begin(); it != Base::end(); it++)
     {
         (*it)->PortClose();
-        delete *it;
+        previous.push_back(*it);
     }
-    clear();
+    Base::clear();
 
     m_selectedIdx = 0;
 
@@ -124,10 +130,35 @@ Status_t PortList::QueryInterfaces()
             pcapaddr = pcapaddr->next;
         }
 
-        PortPCAP *pEntry = new PortPCAP(id, pDev->name, mac, ip);
+        PortPCAP *pEntry = NULL;
+        for(auto it = previous.begin(); it != previous.end(); it++)
+        {
+            if(strcmp((*it)->ifName, pDev->name) == 0)
+            {
+                pEntry = *it;
+                previous.erase(it);
+                break;
+            }
+        }
 
-        push_back(pEntry);
+        if(pEntry != NULL)
+        {
+            pEntry->id = id;
+            pEntry->macAddress = mac;
+            pEntry->ipAddress = ip;
+        }
+        else
+        {
+            pEntry = new PortPCAP(id, pDev->name, mac, ip);
+        }
+
+        Base::push_back(pEntry);
         id++;
+    }
+
+    for(auto it = previous.begin(); it != previous.end(); it++)
+    {
+        delete *it;
     }
 
     pcap_freealldevs(alldevsp);

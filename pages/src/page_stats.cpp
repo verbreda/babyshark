@@ -291,12 +291,11 @@ ThemeColor PageStats::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_
 
 void PageStats::DrawData()
 {
+    // Bandwidth is updated by Data::UpdateStats(); hold the list lock only
+    // so the table sees a stable interface list while it draws.
     GetData().Ports.LockPortList();
-
-    GetData().Ports.UpdateStats();
     TableDef::DrawData(m_pWin);
     GetData().Ports.UnlockPortList();
-
 }
 
 

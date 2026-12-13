@@ -224,6 +224,9 @@ void Data::UpdateStats()
     if(!m_isPaused)
     {
         Streams.UpdateStats();
+        // Keep port bandwidth current even when no page is drawing the
+        // Stats table, and freeze it while capture is paused.
+        Ports.UpdateStats();
     }
 }
 

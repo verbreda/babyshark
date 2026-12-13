@@ -368,6 +368,10 @@ Status_t PortPCAP::SetCaptureFilter(const char * filter)
     // m_pcapNet is only meaningful after a successful PortOpen(). Compile
     // against the link type directly so no extra live handle (and no extra
     // privilege/device open) is needed just to validate a filter string.
+    // Baby Shark only captures and transmits Ethernet, so DLT_EN10MB is the
+    // intended link type even before the live handle exists. Non-Ethernet
+    // DLTs (radiotap, Linux cooked, Bluetooth) are out of scope, not a
+    // validation fallback.
     bpf_u_int32 net = PCAP_NETMASK_UNKNOWN;
     {
         std::lock_guard<std::mutex> lock(m_pcapMutex);

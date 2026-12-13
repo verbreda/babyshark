@@ -165,6 +165,20 @@ COMPLETED
   half-open [col, col + slot) click ranges. The main bar stays within 80
   columns (11 x 7 + 1) and the sub-bar no longer uses the extra <= bound.
 
+- Port bandwidth updates are page-independent. (was #1)
+  src/data.cpp:222-230 now calls Ports.UpdateStats() from Data::UpdateStats()
+  alongside Streams.UpdateStats(), so bandwidth advances once per GUI tick
+  whether or not the Stats page is visible and freezes while capture is
+  paused. src/port_list.cpp:49-65 updates every port, open or closed;
+  UpdateBandwidth() advances the time bins so idle and closed interfaces
+  decay to zero instead of retaining a stale rate.
+
+- PortList::UpdateStats() takes the list lock. (was #2)
+  src/port_list.cpp:49-65 - the method now holds m_mutex, so callers other
+  than PageStats::DrawData() cannot race QueryInterfaces()/CloseAll().
+  PageStats::DrawData() (pages/src/page_stats.cpp:292-299) still holds
+  LockPortList() only around the table draw and no longer drives updates.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -188,27 +202,16 @@ BY DESIGN (do not "fix")
   offload-aggregated frame that exceeds it; dropping instead of clamping is
   intended.
 
+- Capture filters are validated as Ethernet.
+  src/port.cpp:368-384 - SetCaptureFilter() compiles against
+  pcap_open_dead(DLT_EN10MB, ...). Baby Shark only captures and transmits
+  Ethernet, so other DLTs (radiotap, Linux cooked, Bluetooth) are out of
+  scope; validating against Ethernet before a live handle exists is intended.
+
 MEDIUM - ROBUSTNESS / UX
 ------------------------
 
-1. Per-interface bandwidth is tied to drawing the Stats page. (new)
-   pages/src/page_stats.cpp:292-300 calls Ports.UpdateStats() on every draw,
-   while Data::UpdateStats() (src/data.cpp:214-219) no longer touches ports.
-   Consequences: (a) while screen updates are paused, capture stops updating
-   the rings but DrawData() keeps calling UpdateBandwidth(), so RX/TX BW
-   decays to zero instead of freezing like the stream pages; (b) the
-   isActive/isTxActive guards in src/port_list.cpp:49-62 skip closed ports,
-   leaving their last bandwidth value on screen forever; (c) any non-page
-   consumer sees stale values. Move the update into Data::UpdateStats() and
-   call UpdateBandwidth() for every port (updateTime() clears idle bins).
-
-2. PortList::UpdateStats() relies on an external lock. (new)
-   src/port_list.cpp:49-62, src/port_list.h:121 - the public method iterates
-   the raw vector without taking m_mutex and is only safe because
-   PageStats::DrawData() holds LockPortList(). Take the recursive mutex inside
-   so other callers cannot race QueryInterfaces().
-
-3. Per-packet PktParser copies remain. (new)
+1. Per-packet PktParser copies remain. (new)
    src/data.cpp:171-190, src/loglist.cpp:57, src/streamlist.cpp:92 - every
    packet retained in the log or matched into a stream deep-copies the
    ~2 KB PktParser (headers plus lastPacket). This is separate from the now-
@@ -216,35 +219,35 @@ MEDIUM - ROBUSTNESS / UX
    storage in LogList/StreamItem. Lower priority unless high-rate captures
    show CPU cost.
 
-4. Signal-path terminal restore isn't async-signal-safe.
+2. Signal-path terminal restore isn't async-signal-safe.
     src/main.cpp:76-85 - endwin() from a signal handler works in practice
     but isn't guaranteed; a self-pipe plus restore in the GUI loop would be
     fully safe.
 
-5. MaxTxThreads() counts logical CPUs only.
+3. MaxTxThreads() counts logical CPUs only.
     src/port.h:46-55 - hardware_concurrency() ignores cgroup quotas and CPU
     affinity, so containers can still oversubscribe. Consider a
     cgroup/affinity-aware limit.
 
-6. PagePTP is dead code.
+4. PagePTP is dead code.
     No MODE_PTP or construction/dispatch. pages/src/page_ptp.cpp:111-114
     returns GetRowCount()==0 and GetSelectedIdx() reads ARP data; DrawData()
     advertises "[C]lear data" while every handler is a no-op. Wire it into
     the Protos pages with real PTP data hooks, or remove it.
 
-7. IGMPv3 aux-data length uses word count as bytes. (new)
+5. IGMPv3 aux-data length uses word count as bytes. (new)
     parsers/src/igmp_parser.cpp:163-194 - Aux Data Len is in 32-bit words
     per RFC 3376, but the code compares/adds it as bytes; the check at :164
     also runs before the fixed 8-byte record body is consumed. Skip
     auxDataLen*4 after the source list and validate there.
 
-8. IGMP QQIC is scaled by 100. (new)
+6. IGMP QQIC is scaled by 100. (new)
     parsers/src/igmp_parser.cpp:116-125 - QQIC is in seconds, but both
     branches multiply by 100 while the field is documented as seconds
     (igmp_parser.h:121). Store seconds or rename to centiseconds. (Max Resp
     Time x100 is correct: 1/10 s -> ms.)
 
-9. IPv6 extension headers are not traversed. (new)
+7. IPv6 extension headers are not traversed. (new)
     parsers/src/ipv6_parser.cpp:60-130 and pkt_parser.cpp:119-157 - the
     base Next Header value is used directly. The Fragment header (44) is
     now decoded for metadata, but upper-layer headers behind it are not
@@ -252,19 +255,13 @@ MEDIUM - ROBUSTNESS / UX
     (60) are still treated as transport, so UDP/TCP/ICMPv6 is not decoded.
     Walk the chain; jumbograms are still rejected at ipv6_parser.cpp:55-58.
 
-10. PTP v2 correctionField ignores its sign. (new)
+8. PTP v2 correctionField ignores its sign. (new)
     parsers/src/ptp_parser.cpp:536-544 - correctionField is a signed
     48-bit fixed-point value but is read unsigned, so negative corrections
     become huge positive nanoseconds. Sign-extend before adding the 16-bit
     fraction. (v1 decode is still a WIP placeholder at :798.)
 
-11. Capture-filter validation assumes Ethernet. (new)
-    src/port.cpp:380 - SetCaptureFilter() compiles against
-    pcap_open_dead(DLT_EN10MB, ...) even when the live handle is radiotap,
-    Linux cooked or Bluetooth. Filters valid for the real DLT can be
-    rejected. Use pcap_datalink(m_pcap) when open, or defer validation.
-
-12. StartTransmit() reports success without starting. (new)
+9. StartTransmit() reports success without starting. (new)
     src/port.cpp:621-624 - returns STATUS_OK for the "undefined" packet
     definition before creating threads or setting isTxActive. PageGen
     pre-checks the name (pages/src/page_gen.cpp:281); other callers would
@@ -272,49 +269,49 @@ MEDIUM - ROBUSTNESS / UX
 
 LOW - BUILD, TESTS, PACKAGING, CLEANUP
 -------------------------------------
-13. No CI workflow.
+10. No CI workflow.
     .github/workflows/ is empty; add build (Debug/Release), parser tests,
     and an optional ASan/UBSan job.
 
-14. Packaging flow is brittle.
+11. Packaging flow is brittle.
     scripts/postinst uses sudo setcap (it already runs as root), and CMake
     install(CODE) runs it on the install host. Make it non-sudo/idempotent,
     gate it behind an option, and keep it only as the deb control extra.
 
-15. CPack metadata is minimal.
+12. CPack metadata is minimal.
     Add description, section, homepage and maintainer fields.
 
-16. Legacy config compatibility undocumented.
+13. Legacy config compatibility undocumented.
     src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
     PktDef() defaults rather than old zero/false defaults. Document or
     preserve old behavior.
 
-17. Static-analysis nits remain.
+14. Static-analysis nits remain.
     Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
     advisories (mostly const-correctness and pass-by-value); optional.
 
-18. TCPPortToStr has no buffer-size parameter. (new)
+15. TCPPortToStr has no buffer-size parameter. (new)
     parsers/src/tcp_parser.cpp:174-258 - uses strcpy/sprintf. Safe with the
     current 16-byte caller buffer but fragile; prefer snprintf or return a
     std::string like UDPPortToStr.
 
-19. L3 truncates IPv6 addresses. (new)
+16. L3 truncates IPv6 addresses. (new)
     pages/src/page_l3.cpp:53,230-238 - the 19-column IP field cannot hold a
     39-character IPv6 literal. Widen it, abbreviate with "::", or split the
     row.
 
-20. StreamList::Sort() falls back to the last slot. (new)
+17. StreamList::Sort() falls back to the last slot. (new)
     src/streamlist.cpp:186-194 - if the selected pointer is not found,
     selection jumps to STREAM_MAX_COUNT-1 (often an empty slot). Prefer
     index 0 or a clamped previous index.
 
-21. PktParser::Parse stores an unclamped pktLenB. (new)
+18. PktParser::Parse stores an unclamped pktLenB. (new)
     parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from the caller
     length while only MIN(pktLen, ETH_MAX_PKT_LEN_B) bytes are copied.
     PortRecvRawPacket() now drops oversized frames before Parse(), but the
     parser is still a fragile boundary; clamp inside Parse() too.
 
-22. pcap setter results and activate warnings are ignored. (new)
+19. pcap setter results and activate warnings are ignored. (new)
     src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
@@ -323,7 +320,7 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
     pcap_set_immediate_mode() needs libpcap >= 1.5 while README.md and the
     CPack dependency still say >= 1.0; update the stated minimum.
 
-23. Stats page polish and counter lifetime. (new)
+20. Stats page polish and counter lifetime. (new)
     pages/src/page_stats.h has no trailing newline; the "Bytes"/"BW" headers
     omit the units used by the L2/L3 headers and the byte columns always show
     data bytes regardless of the global wire/data toggle; the page handles
@@ -334,6 +331,5 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
 
 RECOMMENDED ORDER
 -----------------
-Items 1-2 (statistics display and update plumbing) first, then 4-12
-(robustness and parser correctness), then 13-15
-(build/test/CI/packaging). Items 3 and 16-23 are opportunistic.
+Items 2-9 (robustness and parser correctness) first, then 10-12
+(build/test/CI/packaging). Items 1 and 13-20 are opportunistic.

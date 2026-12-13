@@ -61,8 +61,10 @@ typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t
 
 class PortPCAP
 {
-    // Guards the transmit definition and its sequence number. It is never
-    // held across a libpcap call, so building a frame cannot block reception.
+    // Guards the transmit definition and its sequence number. Transmit
+    // threads hold it across frame construction and pcap_inject() so packets
+    // leave in sequence-number order. Reception never takes it, so building a
+    // frame cannot block RX.
     std::mutex m_txDefMutex;
 
     // Guards m_pcap and all associated libpcap/filter state. RX and TX take

@@ -48,16 +48,15 @@ void PortList::CloseAll()
 
 void PortList::UpdateStats(void)
 {
-    for(auto it = begin(); it != end(); it++)
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+
+    // Update every port, open or closed. UpdateBandwidth() advances the
+    // time bins, so an idle or closed port decays to zero instead of
+    // leaving its last non-zero rate on screen.
+    for(auto it = Base::begin(); it != Base::end(); it++)
     {
-        if((*it)->isActive)
-        {
-            (*it)->RxStats.UpdateBandwidth(1000);
-        }
-        if((*it)->isTxActive)
-        {
-            (*it)->TxStats.UpdateBandwidth(1000);
-        }
+        (*it)->RxStats.UpdateBandwidth(1000);
+        (*it)->TxStats.UpdateBandwidth(1000);
     }
 }
 

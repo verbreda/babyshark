@@ -13,9 +13,6 @@ Please do not open a public issue for security problems.
 
 - Email <david@verbree.org>.
 - GitHub: use **Security → Report a vulnerability** to open a private advisory.
-- GitLab mirror: open an issue at
-  <https://gitlab.vihq.net/verbreda/netviewconsole/-/issues/new> and mark it
-  **confidential**.
 
 Include the affected version (`babyshark --version`), platform and glibc
 version, reproduction steps, and impact.

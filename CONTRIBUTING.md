@@ -1,13 +1,10 @@
 # Contributing to BabyShark
 
-Thanks for helping improve BabyShark. The project is maintained on GitHub and
-mirrored to GitLab; the same rules apply on both.
+Thanks for helping improve BabyShark. The project is maintained on GitHub.
 
 ## Reporting bugs and requesting features
 
-- Public tracker: <https://github.com/verbreda/babyshark/issues>
-- GitLab mirror (if you have access):
-  <https://gitlab.vihq.net/verbreda/netviewconsole/-/issues>
+- Bug and feature tracker: <https://github.com/verbreda/babyshark/issues>
 - Security problems: do **not** open a public issue; see
   [SECURITY.md](SECURITY.md).
 

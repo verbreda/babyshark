@@ -113,6 +113,9 @@ cmake --build . -j
 ctest --output-on-failure
 ```
 
+Each GoogleTest case is registered with CTest individually, so CTest reports
+and selects them per case (`ctest -R TestBuild`, `ctest -N` to list them).
+
 The test executable can also be run directly. The optional argument selects
 the pcap directory:
 

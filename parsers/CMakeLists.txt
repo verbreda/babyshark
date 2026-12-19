@@ -29,7 +29,14 @@ if (CMAKE_BUILD_TYPE MATCHES "tests")
     if (GTEST_TARGET)
         add_executable(parser_tests ${CPP_TEST_SOURCES})
         target_link_libraries(parser_tests commonlib parserslib pcap ncurses pthread ${GTEST_TARGET})
-        add_test(NAME parser_tests COMMAND parser_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+        # Register each GoogleTest case as its own CTest test so failures and
+        # timings are reported per case and `ctest -R` can select them. The
+        # tests load ./pcaps, so keep the build directory as the working
+        # directory (the pcaps are copied there below).
+        include(GoogleTest)
+        gtest_discover_tests(parser_tests
+            WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
         set(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR})
         include(CodeCoverage)

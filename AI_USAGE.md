@@ -96,8 +96,9 @@ scratch for this project rather than copied from external sources.
 * Debug, Release and ASan/UBSan builds: 0 errors, 0 warnings.
 * Sanitizer fuzz harness: 1,222 pcaps and 66,704 truncated/mutated parses,
   no sanitizer findings.
-* 25 parser tests pass with the initialized `googletest-src` submodule under
-  both the normal test build and the ASan/UBSan build.
+* 28 parser tests pass with the initialized `googletest-src` submodule under
+  both the normal test build and the ASan/UBSan build. Each GoogleTest case is
+  registered with CTest individually, so `ctest` reports them per case.
 * The generated Debian package was inspected with `dpkg-deb` to confirm its
   metadata, dependencies, generated `preinst` and executable `postinst`.
 * cppcheck: 0 errors, 0 warnings, and 0 style/performance advisories outside

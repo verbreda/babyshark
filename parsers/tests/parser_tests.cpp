@@ -830,9 +830,20 @@ TEST(TestLLDPParsing, MinimalLldpduAndMissingEndTlv)
 
 int main(int argc, char **argv)
 {
-    if(argc != 2)
+    // CTest passes GoogleTest flags (such as --gtest_filter) to the test
+    // binary, so only a non-flag argument selects the pcap folder.
+    const char * pcapFolder = NULL;
+    for(int i = 1; i < argc; i++)
     {
-        std::cout << "Syntax: babyshark_tests <pcap_folder>" << std::endl;
+        if(argv[i][0] != '-')
+        {
+            pcapFolder = argv[i];
+        }
+    }
+
+    if(pcapFolder == NULL)
+    {
+        std::cout << "Syntax: babyshark_tests [<pcap_folder>] [gtest flags]" << std::endl;
         std::cout << "No pcap_folder specified -- searching default paths..." << std::endl;
 
 
@@ -866,7 +877,7 @@ int main(int argc, char **argv)
     }
     else
     {
-        snprintf(g_pcapPath, sizeof(g_pcapPath), "%s", argv[1]);
+        snprintf(g_pcapPath, sizeof(g_pcapPath), "%s", pcapFolder);
     }
 
     testing::InitGoogleTest(&argc, argv);

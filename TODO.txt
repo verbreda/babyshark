@@ -143,7 +143,7 @@ COMPLETED
   CMakeLists.txt:44-51 enables testing at the top level, while
   parsers/CMakeLists.txt:19-31 prefers the initialized googletest-src
   submodule and falls back to a system GTest. `ctest --test-dir build/tests`
-  now discovers parser_tests; all 25 tests pass.
+  now discovers each GoogleTest case individually; all 28 tests pass.
 
 - README build and test instructions are current. (was #21)
   README.md:38-70 - fixes gcovr, documents the vendored/system GTest choice,

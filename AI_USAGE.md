@@ -65,6 +65,8 @@ AI was used for both analysis and implementation:
     `documentation` classification. Tickets whose functionality already exists
     were created closed with a resolution note, and the open backlog was
     assigned to the maintainer.
+18. Added contributor and security documentation (`CONTRIBUTING.md`,
+    `SECURITY.md`, `CODEOWNERS`) and GitLab issue/merge-request templates.
 
 ## Files touched by AI
 

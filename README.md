@@ -35,6 +35,8 @@ CI/releases, and the source architecture.
 Bugs and feature requests are tracked in
 [GitHub Issues](https://github.com/verbreda/babyshark/issues). The historical
 SourceForge tickets were migrated there and carry the `sourceforge` label.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build and test guidance, and
+[SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
 ## Building from source
 

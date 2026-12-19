@@ -18,7 +18,6 @@ From the SourceForge migration:
  #10  Document packet filter syntax in help (syntax link done; still need to
       show the active capture filter)
  #11  Add IGMP join TX command
- #12  Add ICMP page and TX/RX ICMP (view and RX done; TX missing)
  #13  Add version to config file
  #14  Allow edit of pkt gen after assign
  #15  Add PTP pkt parsing and viewing (parsing done; view not wired)

@@ -39,7 +39,7 @@ AI was used for both analysis and implementation:
    Raw IPv4, UDP/IPv4) that shows only the fields relevant to the selection.
 8. Test/fuzz verification and cleanup of build and packaging scripts.
 9. Generation of `TODO.txt` (outstanding-improvements list) and this document.
-10. CI pipelines for GitLab and GitHub Actions (Debug/Release builds,
+10. CI pipelines for GitHub Actions (Debug/Release builds,
     Debian packaging, parser tests with Cobertura coverage, and optional
     ASan/UBSan tests), complete CPack/Debian metadata, and the associated
     README, INSTALL and TODO updates.
@@ -73,16 +73,15 @@ AI was used for both analysis and implementation:
 
 The per-file header notice described below appears in every modified C++
 source/header file, in `CMakeLists.txt`, `parsers/CMakeLists.txt`, both shell
-scripts under `scripts/`, and the CI definitions `.gitlab-ci.yml` and
-`.github/workflows/ci.yml`:
+scripts under `scripts/`, and the CI workflows under `.github/workflows/`:
 
 * `src/` — port/config/data/stats/address/container/main files.
 * `parsers/` — parser implementations, headers, CMake file and
   `tests/parser_tests.cpp`.
 * `pages/` — UI pages, chart rendering, ncurses session handling and headers.
 * Root/build — `CMakeLists.txt`, `LICENSE`, `README.md`, `INSTALL`,
-  `AI_USAGE.md`, `TODO.txt`, `.gitignore`, `.gitlab-ci.yml`,
-  `.github/workflows/ci.yml`, `scripts/gen_help_cpp.sh`,
+  `AI_USAGE.md`, `TODO.txt`, `.gitignore`, `.github/workflows/ci.yml`,
+  `.github/workflows/release.yml`, `scripts/gen_help_cpp.sh`,
   `scripts/gen_deb_preinst.sh`, `scripts/run_cppcheck.sh` and
   `scripts/postinst`.
 

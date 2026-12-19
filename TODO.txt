@@ -273,13 +273,12 @@ COMPLETED
   package depends on libcap2-bin, and README.md documents the option.
 
 - CI builds, packages and tests every change. (was #10)
-  .gitlab-ci.yml defines Debug and Release build jobs (the Release job also
-  produces the Debian package), a parser-test job that runs ctest and emits
-  Cobertura coverage with gcovr, and an allow_failure ASan/UBSan job.
-  .github/workflows/ci.yml mirrors those jobs for GitHub Actions. Both
-  pipelines initialize the googletest-src submodule, install the build
-  dependencies, and keep their artifacts for one week. README.md documents
-  the jobs and the CMake options they use.
+  .github/workflows/ci.yml defines Debug and Release build jobs (the Release
+  job also produces the Debian package), a parser-test job that runs ctest and
+  emits Cobertura coverage with gcovr, and an allow_failure ASan/UBSan job.
+  It initializes the googletest-src submodule, installs the build
+  dependencies, and keeps artifacts for one week. README.md documents the
+  jobs and the CMake options they use.
 
 - Debian package metadata is complete. (was #11)
   CMakeLists.txt now sets the package name, vendor, contact, summary,

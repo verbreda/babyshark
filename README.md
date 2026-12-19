@@ -134,13 +134,9 @@ the pcap directory:
 
 ## Continuous integration and delivery
 
-Two equivalent pipelines are checked in:
-
-* `.github/workflows/ci.yml` for GitHub Actions (the primary pipeline).
-* `.gitlab-ci.yml` for GitLab CI/CD.
-
-Both initialize the `googletest-src` submodule, install the build
-dependencies, and run these jobs on every push and pull request:
+`.github/workflows/ci.yml` runs on every push and pull request. It initializes
+the `googletest-src` submodule, installs the build dependencies, and runs
+these jobs:
 
 * **Build (Debug and Release)** with warnings treated as errors. The Release
   job also builds the Debian package and keeps it as an artifact.
@@ -148,7 +144,7 @@ dependencies, and run these jobs on every push and pull request:
 * **ASan/UBSan parser tests** in a sanitizer build. This job is allowed to
   fail so a sanitizer finding is visible without blocking packaging.
 
-The GitHub pipeline also writes the coverage summary to the job summary page
+The pipeline also writes the coverage summary to the job summary page
 and uploads `coverage.xml`, the coverage text summary, and the last test log.
 Superseded runs on the same branch are cancelled automatically.
 

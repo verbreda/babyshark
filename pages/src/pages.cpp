@@ -240,7 +240,7 @@ void Pages::ShowSplash(void)
         "%s\n"
         "\n"
         "Network Sniffer\n"
-        "Version " VERSION "\n"
+        "Version %s\n"
         "Config: %s\n"
         "Rows: %02u Cols: %02u\n"
         "\n"
@@ -248,6 +248,7 @@ void Pages::ShowSplash(void)
         "\n"
         "MIT License. See LICENSE file for full license text.\n",
         g_shark,
+        VERSION,
         m_data.GetConfigFilePath().c_str(),
         m_pageRows,
         m_pageCols

@@ -72,8 +72,8 @@ void PageHelp::DrawHeaders()
 {
     SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
 
-    mvwprintw(m_pWin, HEADER_ROW_START, COL_1, "Baby Shark Network Sniffer v. " VERSION 
-        "        Config: %s", GetData().GetConfigFilePath().c_str());
+    mvwprintw(m_pWin, HEADER_ROW_START, COL_1, "Baby Shark Network Sniffer v. %s"
+        "        Config: %s", VERSION, GetData().GetConfigFilePath().c_str());
 }
 
 

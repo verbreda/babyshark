@@ -22,7 +22,6 @@ From the SourceForge migration:
  #14  Allow edit of pkt gen after assign
  #15  Add PTP pkt parsing and viewing (parsing done; view not wired)
  #16  Add MPEG TS in UDP msg identification
- #24  Add tcp support (parsing and views done; TX missing)
  #26  Add ability to parse MPLS label stack
  #27  Add ability to send packets with MPLS labels
 

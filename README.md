@@ -144,7 +144,7 @@ The GitHub pipeline also writes the coverage summary to the job summary page
 and uploads `coverage.xml`, the coverage text summary, and the last test log.
 Superseded runs on the same branch are cancelled automatically.
 
-Pushing a tag such as `v3.0.0` runs `.github/workflows/release.yml`, which
+Pushing a tag such as `v3.1.0` runs `.github/workflows/release.yml`, which
 repeats the parser tests, builds the Release binary and Debian package, and
 attaches the package to a GitHub Release.
 

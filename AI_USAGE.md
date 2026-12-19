@@ -60,6 +60,11 @@ AI was used for both analysis and implementation:
     macro, const-correctness, initializer lists, `override`, dead code, and
     casts). The documented analysis command now reports no advisories outside
     the vendored `tinyxml2`.
+17. Migrated the SourceForge ticket backlog (26 tickets) to GitHub Issues,
+    preserving descriptions, discussion, milestones, state, and the `bug` /
+    `documentation` classification. Tickets whose functionality already exists
+    were created closed with a resolution note, and the open backlog was
+    assigned to the maintainer.
 
 ## Files touched by AI
 

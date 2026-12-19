@@ -30,6 +30,12 @@ installation and usage, the keyboard reference, `babyshark.xml` configuration
 and themes, packet generation, supported protocols, build and test workflows,
 CI/releases, and the source architecture.
 
+## Reporting issues
+
+Bugs and feature requests are tracked in
+[GitHub Issues](https://github.com/verbreda/babyshark/issues). The historical
+SourceForge tickets were migrated there and carry the `sourceforge` label.
+
 ## Building from source
 
 The following prerequisites must be installed:

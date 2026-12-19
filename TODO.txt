@@ -3,8 +3,35 @@ maintainer. Licensed under the MIT License; see LICENSE and AI_USAGE.md.
 
 BABYSHARK - OUTSTANDING IMPROVEMENTS / FIXES
 ============================================
-Status as of 2026-12-12. Items below were not yet implemented.
+Status as of 2026-12-19. Items below were not yet implemented.
 Items marked "(new)" were added after a full source review.
+
+GITHUB ISSUE TRACKER
+--------------------
+Open work is tracked at https://github.com/verbreda/babyshark/issues.
+The lists below mirror the open issues for offline reference; GitHub is the
+source of truth for status, discussion and details.
+
+From the SourceForge migration:
+  #4  Port to use libpcap c++ library
+  #8  save pkt def association with iface to xml
+ #10  Document packet filter syntax in help (syntax link done; still need to
+      show the active capture filter)
+ #11  Add IGMP join TX command
+ #12  Add ICMP page and TX/RX ICMP (view and RX done; TX missing)
+ #13  Add version to config file
+ #14  Allow edit of pkt gen after assign
+ #15  Add PTP pkt parsing and viewing (parsing done; view not wired)
+ #16  Add MPEG TS in UDP msg identification
+ #24  Add tcp support (parsing and views done; TX missing)
+ #26  Add ability to parse MPLS label stack
+ #27  Add ability to send packets with MPLS labels
+
+Raised from this file:
+ #28  Reduce per-packet PktParser copies
+ #29  Make MaxTxThreads() cgroup- and affinity-aware
+ #30  Traverse IPv6 extension headers
+ #31  Check pcap setter results and surface pcap_activate() warnings
 
 COMPLETED
 ---------
@@ -325,7 +352,7 @@ BY DESIGN (do not "fix")
 MEDIUM - ROBUSTNESS / UX
 ------------------------
 
-1. Per-packet PktParser copies remain. (new)
+1. Per-packet PktParser copies remain. (GitHub #28) (new)
    src/data.cpp:171-190, src/loglist.cpp:57, src/streamlist.cpp:92 - every
    packet retained in the log or matched into a stream deep-copies the
    ~2 KB PktParser (headers plus lastPacket). This is separate from the now-
@@ -333,18 +360,18 @@ MEDIUM - ROBUSTNESS / UX
    storage in LogList/StreamItem. Lower priority unless high-rate captures
    show CPU cost.
 
-2. MaxTxThreads() counts logical CPUs only.
+2. MaxTxThreads() counts logical CPUs only. (GitHub #29)
     src/port.h:46-55 - hardware_concurrency() ignores cgroup quotas and CPU
     affinity, so containers can still oversubscribe. Consider a
     cgroup/affinity-aware limit.
 
-3. PagePTP is dead code.
+3. PagePTP is dead code. (GitHub #15)
     No MODE_PTP or construction/dispatch. pages/src/page_ptp.cpp:111-114
     returns GetRowCount()==0 and GetSelectedIdx() reads ARP data; DrawData()
     advertises "[C]lear data" while every handler is a no-op. Wire it into
     the Protos pages with real PTP data hooks, or remove it.
 
-4. IPv6 extension headers are not traversed. (new)
+4. IPv6 extension headers are not traversed. (GitHub #30) (new)
     parsers/src/ipv6_parser.cpp:60-130 and pkt_parser.cpp:119-157 - the
     base Next Header value is used directly. The Fragment header (44) is
     now decoded for metadata, but upper-layer headers behind it are not
@@ -354,7 +381,7 @@ MEDIUM - ROBUSTNESS / UX
 
 LOW - BUILD, TESTS, PACKAGING, CLEANUP
 -------------------------------------
-5. pcap setter results and activate warnings are ignored. (was #11)
+5. pcap setter results and activate warnings are ignored. (GitHub #31) (was #11)
     src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not

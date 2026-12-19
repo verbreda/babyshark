@@ -66,8 +66,8 @@ AI was used for both analysis and implementation:
     were created closed with a resolution note, and the open backlog was
     assigned to the maintainer.
 18. Added contributor and security documentation (`CONTRIBUTING.md`,
-    `SECURITY.md`, `CODEOWNERS`), GitLab issue/merge-request templates, and
-    GitHub issue forms plus a pull-request template.
+    `SECURITY.md`, `CODEOWNERS`), plus GitHub issue forms and a
+    pull-request template.
 
 ## Files touched by AI
 

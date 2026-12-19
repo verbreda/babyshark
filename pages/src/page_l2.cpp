@@ -191,7 +191,6 @@ uint32_t PageL2::GetRowsPerEntry(void)
 std::string PageL2::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    char tmpStr[32];
 
     struct StreamItem *pItem = GetData().Streams.GetItem(entryIdx);
 
@@ -205,6 +204,7 @@ std::string PageL2::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
 
         if(line == 0)
         {
+            char tmpStr[32];
             switch(col)
             {
                 case COL_IDX_ID:

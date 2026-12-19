@@ -43,7 +43,7 @@ class PagePkts;
 struct PktDef;
 
 typedef Status_t (*InputFunc_t)(PktDef &def);
-typedef std::string (*DisplayFunc_t)(PktDef &def);
+typedef std::string (*DisplayFunc_t)(const PktDef &def);
 
 struct FieldConfig_s
 {

@@ -140,11 +140,15 @@ bool PageHelp::OnKeyPress(int ch)
         break;
 
         case KEY_UP:
+        case KEY_CTRL_UP:
+        case KEY_CTRL_UP_2:
         if(m_scrollHelpStartRow > 0) m_scrollHelpStartRow--;
         return true;
         break;
 
         case KEY_DOWN:
+        case KEY_CTRL_DN:
+        case KEY_CTRL_DN_2:
         if(m_scrollHelpStartRow + dataRows < m_helpDocRows) m_scrollHelpStartRow++;
         return true;
         break;

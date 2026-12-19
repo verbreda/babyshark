@@ -178,7 +178,7 @@ ThemeColor PageGen::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t 
     {
         return THEME_COLOR_NORMAL_FG;
     }
-    PortPCAP *pEntry = GetData().Ports.at(entryIdx);
+    const PortPCAP *pEntry = GetData().Ports.at(entryIdx);
 
     if(pEntry != NULL)
     {
@@ -257,9 +257,9 @@ bool PageGen::OnKeyPress(int ch)
 
     if((ch >= 'a') && (ch < ('a' + (int)GetConfig().PacketDefs.size())))
     {
-        int pktDefIdx = ch - 'a';
         if(pSelectedPort != NULL)
         {
+            int pktDefIdx = ch - 'a';
             pSelectedPort->SetTxPacket(GetConfig().PacketDefs[pktDefIdx]);
             return true;
         }

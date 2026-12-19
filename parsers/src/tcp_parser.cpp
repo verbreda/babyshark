@@ -31,6 +31,7 @@ SOFTWARE.
 #include <stdio.h>
 #include <string.h>
 #include <sstream>
+#include <string>
 #include "checksum16.h"
 
 #define TCP_HDR_CHECKSUM_OFFSET 16
@@ -171,90 +172,94 @@ Status_t TCPParser::Parse(const uint8_t * const pIPPayload, uint32_t ipPayloadLe
 
 
 
-void TCPPortToStr(uint16_t portNo, char * portName)
+std::string TCPPortToStr(uint16_t portNo)
 {
+    std::string str = "";
+
     switch(portNo)
     {
         case 20:
         case 21:
-        strcpy(portName, "FTP");
+        str = "FTP";
         break;
         case 22:
-        strcpy(portName, "SSH");
+        str = "SSH";
         break;
         case 23:
         case 992:
-        strcpy(portName, "TELNET");
+        str = "TELNET";
         break;
         case 25:
         case 587:
-        strcpy(portName, "SMTP");
+        str = "SMTP";
         break;
         case 53:
         case 853:
-        strcpy(portName, "DNS");
+        str = "DNS";
         break;
         case 69:
-        strcpy(portName, "TFTP");
+        str = "TFTP";
         break;
         case 80:
-        strcpy(portName, "HTTP");
+        str = "HTTP";
         break;
         case 115:
-        strcpy(portName, "SFTP");
+        str = "SFTP";
         break;
         case 123:
-        strcpy(portName, "NTP");
+        str = "NTP";
         break;
         case 137:
-        strcpy(portName, "NETBIOS");
+        str = "NETBIOS";
         break;
         case 143:
         case 220:
         case 993:
-        strcpy(portName, "IMAP");
+        str = "IMAP";
         break;
         case 161:
         case 162:
-        strcpy(portName, "SNMP");
+        str = "SNMP";
         break;
         case 389:
-        strcpy(portName, "LDAP");
+        str = "LDAP";
         break;
         case 443:
-        strcpy(portName, "HTTPS");
+        str = "HTTPS";
         break;
         case 530:
-        strcpy(portName, "RPC");
+        str = "RPC";
         break;
         case 546:
         case 547:
         case 847:
-        strcpy(portName, "DHCP");
+        str = "DHCP";
         break;
         case 554:
-        strcpy(portName, "RTSP");
+        str = "RTSP";
         break;
         case 830:
         case 831:
         case 832:
         case 833:
-        strcpy(portName, "NETCONF");
+        str = "NETCONF";
         break;
         case 1900:
-        strcpy(portName, "SSDP");
+        str = "SSDP";
         break;
         case 5353:
-        strcpy(portName, "mDNS");
+        str = "mDNS";
         break;
         case 8009:
-        strcpy(portName, "AJP13");
+        str = "AJP13";
         break;
 
         default:
-        sprintf(portName, "%u", portNo);
+        str = std::to_string(portNo);
         break;
     };
+
+    return str;
 }
 
 std::string TCPParser::ToString(void)

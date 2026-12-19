@@ -38,7 +38,7 @@ class PageProtos : public PageBase
     uint32_t m_currentPageIdx;
 public:
     PageProtos(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data);
-    virtual ~PageProtos();
+    ~PageProtos() override;
     void DrawHeaders() override;
     void DrawData() override;
     bool OnKeyPress(int ch) override;

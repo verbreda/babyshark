@@ -90,6 +90,55 @@ COMPLETED
 - TX payload bytes now use the full 0x00-0xFF range. (was #17)
   src/port.cpp:492-497 - the pattern uses (seqNo & 0xFF) instead of %255.
 
+- Legacy config defaults are documented. (was #5)
+  src/config.cpp:117-184 - each optional pktDef numeric or boolean attribute
+  is read with the matching PktDef() field as its default, so an omitted
+  attribute inherits the current UI default (name "undefined", periodUS
+  1000000, noThreads 1, EtherType IPv4, VLAN 1/PCP 7 tagged, IPv4 src
+  192.168.1.1 / dst 239.0.0.1, UDP ports 1234, pktLenB 128) instead of the
+  old zero/false values. This is intentional: zero/false would describe a
+  packet definition the UI never creates, and omitting an attribute now
+  behaves like leaving that field at its on-screen default. Invalid values
+  are still rejected with a Config: diagnostic and the definition is skipped.
+  Explicitly saved attributes always override these defaults.
+
+- TCPPortToStr() returns std::string instead of filling a caller buffer.
+  (was #7) parsers/src/tcp_parser.h:123, tcp_parser.cpp:175-263 - the old
+  strcpy/sprintf buffer is gone; the function mirrors UDPPortToStr() and
+  returns the numeric port as text when unknown. pages/src/page_l3.cpp:273
+  and :343 use the returned string directly, so no 16-byte buffer can
+  overflow.
+
+- L3 abbreviates IPv6 addresses to the 19-column IP field. (was #8)
+  src/ipv6_address.h:59-62, src/ipv6_address.cpp:104-157 - ToAbbrevString()
+  returns the normal RFC 5952 text when it fits, otherwise keeps the longest
+  fitting prefix and suffix at group boundaries and marks the omitted middle
+  with "..". pages/src/page_l3.cpp:237,324 use it for the destination and
+  source cells, so a full 39-character literal no longer overruns the column.
+
+- StreamList::Sort() falls back to the first row. (was #9)
+  src/streamlist.cpp:186-198 - when the previously selected stream is not
+  found after sorting, m_selectedIdx now resets to 0 instead of the last
+  slot, which is usually empty.
+
+- PktParser::Parse() stores a clamped pktLenB. (was #10)
+  parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from
+  MIN(pktLen, ETH_MAX_PKT_LEN_B), matching the number of bytes copied into
+  lastPacket, so a caller that bypasses PortRecvRawPacket()'s oversized
+  frame drop cannot make the stored length exceed the owned buffer.
+
+- cppcheck style/performance advisories are resolved. (was #6)
+  A cppcheck --enable=style,performance run over src, pages/src and
+  parsers/src now reports no advisories outside the bundled tinyxml2.h.
+  Changes: the NEED() bounds macro (parsers/src/parser.h:34-39) does one
+  widened offset+n comparison instead of a length subtraction; parser and
+  page parameters are const where they are only read; constructors use
+  initializer lists and initialize every member; overriding methods are
+  marked override; redundant self-assignments, dead offset updates and
+  always-false unsigned checks are removed; C-style casts became
+  reinterpret_cast/static_cast; the RX/TX callback signatures take const
+  packet pointers.
+
 - Parser tests build against real GoogleTest and run under CTest. (was #19)
   CMakeLists.txt:44-51 enables testing at the top level, while
   parsers/CMakeLists.txt:19-31 prefers the initialized googletest-src
@@ -305,37 +354,7 @@ MEDIUM - ROBUSTNESS / UX
 
 LOW - BUILD, TESTS, PACKAGING, CLEANUP
 -------------------------------------
-5. Legacy config compatibility undocumented.
-    src/config.cpp:139-152 - Missing numeric/bool attributes now inherit
-    PktDef() defaults rather than old zero/false defaults. Document or
-    preserve old behavior.
-
-6. Static-analysis nits remain.
-    Latest cppcheck: 0 errors, 0 warnings, but 87 style and 14 performance
-    advisories (mostly const-correctness and pass-by-value); optional.
-
-7. TCPPortToStr has no buffer-size parameter. (new)
-    parsers/src/tcp_parser.cpp:174-258 - uses strcpy/sprintf. Safe with the
-    current 16-byte caller buffer but fragile; prefer snprintf or return a
-    std::string like UDPPortToStr.
-
-8. L3 truncates IPv6 addresses. (new)
-    pages/src/page_l3.cpp:53,230-238 - the 19-column IP field cannot hold a
-    39-character IPv6 literal. Widen it, abbreviate with "::", or split the
-    row.
-
-9. StreamList::Sort() falls back to the last slot. (new)
-    src/streamlist.cpp:186-194 - if the selected pointer is not found,
-    selection jumps to STREAM_MAX_COUNT-1 (often an empty slot). Prefer
-    index 0 or a clamped previous index.
-
-10. PktParser::Parse stores an unclamped pktLenB. (new)
-    parsers/src/pkt_parser.cpp:44-48 - pktLenB is set from the caller
-    length while only MIN(pktLen, ETH_MAX_PKT_LEN_B) bytes are copied.
-    PortRecvRawPacket() now drops oversized frames before Parse(), but the
-    parser is still a fragile boundary; clamp inside Parse() too.
-
-11. pcap setter results and activate warnings are ignored. (new)
+5. pcap setter results and activate warnings are ignored. (was #11)
     src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
     pcap_set_immediate_mode() return values are discarded, and a positive
     pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
@@ -346,5 +365,5 @@ LOW - BUILD, TESTS, PACKAGING, CLEANUP
 
 RECOMMENDED ORDER
 -----------------
-Items 2-4 (robustness and parser correctness) first. Items 1 and 5-11
+Items 2-4 (robustness and parser correctness) first. Items 1 and 5
 are opportunistic.

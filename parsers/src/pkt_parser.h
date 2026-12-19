@@ -303,7 +303,7 @@ struct PktParser
     }
 
 
-    Status_t Parse(uint8_t * pPkt, uint32_t pktLen);
+    Status_t Parse(const uint8_t * pPkt, uint32_t pktLen);
 
     uint32_t Build(uint8_t *pPktBuffer, uint8_t *pPayload,
         uint32_t packetMaxLen = ETH_MAX_PKT_LEN_B);

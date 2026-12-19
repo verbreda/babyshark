@@ -12,8 +12,8 @@ page up           move selection / scroll up one page
 page down         move selection / scroll down one page
 home              move selection / scroll to first entry
 end               move selection / scroll to last entry
-ctrl+up arrow     scroll hex packet view up one line
-ctrl+down arrow   scroll hex packet view down one line
+ctrl+up arrow     scroll hex/help view up one line
+ctrl+down arrow   scroll hex/help view down one line
 ctrl+pgup         scroll hex packet view up one page
 ctrl+pgdn         scroll hex packet view down one page
 ctrl+home         scroll packet view to first line

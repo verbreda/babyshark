@@ -48,7 +48,8 @@ PageLog::PageLog(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
     m_selectedIdx = 0;
     m_hexViewRowStartOffset = 0;
     m_pktDataRows = 0;
-    Resize(rows, cols);
+    // Qualified call avoids virtual dispatch from the constructor.
+    PageLog::Resize(rows, cols);
 
     m_pktView = PacketViewHex;
 }
@@ -129,7 +130,6 @@ uint32_t PageLog::GetRowCount(void)
 std::string PageLog::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    char tmpStr[32];
 
     LogEntry *pEntry = GetData().Log.GetItemFromHead(entryIdx);
     if(pEntry != NULL)
@@ -143,8 +143,11 @@ std::string PageLog::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_
             str = std::to_string(pEntry->pkt.portId);
             break;
             case COL_IDX_TIME:
-            sprintf(tmpStr, "%ld.%06ld", pEntry->ts.tv_sec, pEntry->ts.tv_usec);
-            str = std::string(tmpStr);
+            {
+                char tmpStr[32];
+                sprintf(tmpStr, "%ld.%06ld", pEntry->ts.tv_sec, pEntry->ts.tv_usec);
+                str = std::string(tmpStr);
+            }
             break;
             case COL_IDX_SRC:
             str = pEntry->pkt.ethHdr.srcMac.ToString();
@@ -182,7 +185,7 @@ ThemeColor PageLog::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t 
     }
     else
     {
-        LogEntry *pEntry = GetData().Log.GetItemFromHead(entryIdx);
+        const LogEntry *pEntry = GetData().Log.GetItemFromHead(entryIdx);
         if(pEntry == NULL)
         {
             return THEME_COLOR_HEADER_FG;

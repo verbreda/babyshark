@@ -180,7 +180,6 @@ uint32_t PageStats::GetRowsPerEntry(void)
 std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    char tmpStr[32];
     if(entryIdx >= GetData().Ports.size())
     {
         return str;
@@ -188,6 +187,7 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
     PortPCAP *pEntry = GetData().Ports.at(entryIdx);
     if(pEntry != NULL)
     {
+        char tmpStr[32];
         if(line == 0)
         {
             switch(col)
@@ -294,7 +294,7 @@ ThemeColor PageStats::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_
     {
         return THEME_COLOR_NORMAL_FG;
     }
-    PortPCAP *pEntry = GetData().Ports.at(entryIdx);
+    const PortPCAP *pEntry = GetData().Ports.at(entryIdx);
 
     if(pEntry != NULL)
     {

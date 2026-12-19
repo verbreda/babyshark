@@ -164,7 +164,7 @@ uint32_t PageIfaces::GetHeaderCount(void)
 
 ThemeColor PageIfaces::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
-    PortPCAP *pEntry = GetData().Ports[entryIdx];
+    const PortPCAP *pEntry = GetData().Ports[entryIdx];
 
     if(pEntry != NULL)
     {
@@ -261,8 +261,6 @@ bool PageIfaces::OnKeyPress(int ch)
 {
     uint32_t selectedPort = GetData().Ports.SelectedIdx();
 
-    char tmpStr[128];
-
     switch(ch)
     {
     case 'R':
@@ -313,29 +311,31 @@ bool PageIfaces::OnKeyPress(int ch)
         break;
 
     case 'F':
-        if(selectedPort < GetData().Ports.size())
         {
-            SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
-            if(STATUS_OK == InputStr("Set capture filter: ", tmpStr, 64))
+            if(selectedPort < GetData().Ports.size())
             {
-            
-                if(GetData().Ports.at(selectedPort)->SetCaptureFilter(tmpStr) == STATUS_ERROR)
+                char tmpStr[128];
+                SetThemeColor(THEME_COLOR_NORMAL_FG, THEME_COLOR_PRIMARY_BG);
+                if(STATUS_OK == InputStr("Set capture filter: ", tmpStr, 64))
                 {
-                    ErrorMsg("ERROR: invalid filter.");                   
-                }
-                else if(GetData().Ports.at(selectedPort)->isActive)
-                {
-                    GetData().Ports.at(selectedPort)->PortClose();
-                    GetData().Ports.at(selectedPort)->PortOpen();
+
+                    if(GetData().Ports.at(selectedPort)->SetCaptureFilter(tmpStr) == STATUS_ERROR)
+                    {
+                        ErrorMsg("ERROR: invalid filter.");
+                    }
+                    else if(GetData().Ports.at(selectedPort)->isActive)
+                    {
+                        GetData().Ports.at(selectedPort)->PortClose();
+                        GetData().Ports.at(selectedPort)->PortOpen();
+                    }
                 }
             }
+            else
+            {
+                ErrorMsg("ERROR: select inteface first.");
+            }
+            return true;
         }
-        else
-        {
-            ErrorMsg("ERROR: select inteface first.");
-        }
-        return true;
-        break;
 
         default:
         break;

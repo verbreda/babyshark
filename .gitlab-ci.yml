@@ -24,6 +24,7 @@ default:
         libncurses-dev
         libcap2-bin
         dpkg-dev
+        file
         gcovr
 
 variables:
@@ -50,6 +51,11 @@ build-release:
         -DBABYSHARK_WERROR=ON
     - cmake --build build/release --parallel
     - cpack --config build/release/CPackConfig.cmake -G DEB
+    - deb=$(ls build/release/*.deb)
+    - dpkg-deb --ctrl-tarfile "$deb" | tar -tf - | grep -q '^\./preinst$'
+    - dpkg-deb -I "$deb" | grep -q 'libc6 (>='
+    - dpkg-deb -I "$deb" | grep -q 'libstdc++6 (>='
+    - if dpkg-deb -I "$deb" | grep -q 'libc6-dev'; then echo "Debian package still depends on libc6-dev" >&2; exit 1; fi
   artifacts:
     expire_in: 1 week
     paths:

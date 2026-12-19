@@ -138,31 +138,28 @@ void DrawMark(WINDOW *pWin, int32_t rprev, int32_t r, int32_t rnext, int32_t c)
 
 
 Chart::Chart(
-    std::string _title,
-    std::string _xTitle,
-    std::string _yTitle,
-    uint32_t _startRow, uint32_t _startCol, uint32_t _rows, uint32_t _cols)
+    const std::string &_title,
+    const std::string &_xTitle,
+    const std::string &_yTitle,
+    uint32_t _startRow, uint32_t _startCol, uint32_t _rows, uint32_t _cols) :
+    title(_title),
+    xTitle(_xTitle),
+    yTitle(_yTitle),
+    bgColor(0),
+    titleColor(0),
+    axisTitleColor(0),
+    axisColor(0),
+    dataColor(0)
 {
-    title = _title;
     chartTopRow = _startRow;
     chartRows = ClampChartSize(_rows, CHART_MIN_ROWS);
     chartLeftCol = _startCol;
     chartCols = ClampChartSize(_cols, CHART_MIN_COLS);
-    xTitle = _xTitle;
-    yTitle = _yTitle;
 
     yMinVal = 0;
     yMaxVal = 1000;
     yIntervalVal = 200;
-    if(yIntervalVal == 0)
-    {
-        yIntervalVal = 1;
-    }
     yIntervalCnt = 1 + (yMaxVal - yMinVal)/yIntervalVal;
-    if(yIntervalCnt == 0)
-    {
-        yIntervalCnt = 1;
-    }
 
     uint32_t plotRowCount = chartRows - 4;
     uint32_t rem = plotRowCount % yIntervalCnt;
@@ -314,7 +311,7 @@ void Chart::AutoScaleY(const double *pSeries, uint32_t seriesCnt)
 }
 
 
-void Chart::Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt)
+void Chart::Draw(WINDOW *pWin, const double *pSeries, uint32_t seriesCnt)
 {
     AutoScaleY(pSeries, seriesCnt);
 
@@ -416,10 +413,10 @@ void Chart::Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt)
 
     for(uint32_t i = 0; i < drawCnt; i++)
     {
-        int32_t r = ValToChartRow(pSeries[i], yScaleRowToVal,
+        int32_t row = ValToChartRow(pSeries[i], yScaleRowToVal,
             plotBottomRow, (uint32_t)plotTopRow);
-        int32_t rnext = r;
-        int32_t rprev = r;
+        int32_t rnext = row;
+        int32_t rprev = row;
 
         if(i + 1 < drawCnt)
         {
@@ -436,18 +433,18 @@ void Chart::Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt)
         // so spikes are drawn at the top/bottom row instead of disappearing.
         if(c + CHART_CHARS_PER_MARK <= (int32_t)plotLeftCol + (int32_t)plotCols)
         {
-            DrawMark(pWin, rprev, r, rnext, c);
+            DrawMark(pWin, rprev, row, rnext, c);
 
             if(c > (int32_t)plotLeftCol)
             {
-                for(int32_t r2 = rprev+1; r2 < r; r2++)
+                for(int32_t r2 = rprev+1; r2 < row; r2++)
                 {
                     if((r2 >= plotTopRow) && (r2 <= (int32_t)plotBottomRow))
                     {
                         mvwaddch(pWin, r2, c-1, ACS_VLINE);
                     }
                 }
-                for(int32_t r2 = rprev-1; r2 > r; r2--)
+                for(int32_t r2 = rprev-1; r2 > row; r2--)
                 {
                     if((r2 >= plotTopRow) && (r2 <= (int32_t)plotBottomRow))
                     {

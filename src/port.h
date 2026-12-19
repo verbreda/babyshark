@@ -56,8 +56,8 @@ inline uint32_t MaxTxThreads()
 
 class PortPCAP;
 
-typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t, struct timeval ts);
-typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, uint8_t *, uint32_t);
+typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, const uint8_t *, uint32_t, struct timeval ts);
+typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, const uint8_t *, uint32_t);
 
 class PortPCAP
 {

@@ -198,19 +198,19 @@ static Status_t inputRTagged(PktDef &def)
     return STATUS_OK;
 }
 
-static std::string displayName(PktDef &def)
+static std::string displayName(const PktDef &def)
 {
     return def.name;
 }
-static std::string displayDstMac(PktDef &def)
+static std::string displayDstMac(const PktDef &def)
 {
     return def.def.ethHdr.dstMac.ToString();
 }
-static std::string displaySrcMac(PktDef &def)
+static std::string displaySrcMac(const PktDef &def)
 {
     return def.def.ethHdr.srcMac.ToString();
 }
-static std::string displayFrameType(PktDef &def)
+static std::string displayFrameType(const PktDef &def)
 {
     switch(def.def.GetFrameType())
     {
@@ -224,63 +224,63 @@ static std::string displayFrameType(PktDef &def)
             return "unknown";
     }
 }
-static std::string displayRTagged(PktDef &def)
+static std::string displayRTagged(const PktDef &def)
 {
     return (def.def.ethHdr.isRTagged)? "true" : "false";
 }
-static std::string displayVlanTagged(PktDef &def)
+static std::string displayVlanTagged(const PktDef &def)
 {
     return (def.def.ethHdr.isCTagged)? "true" : "false";
 }
-static std::string displayVID(PktDef &def)
+static std::string displayVID(const PktDef &def)
 {
     return std::to_string(def.def.ethHdr.vid);
 }
-static std::string displayPCP(PktDef &def)
+static std::string displayPCP(const PktDef &def)
 {
     return std::to_string(def.def.ethHdr.pcp);
 }
-static std::string displaySrcIp(PktDef &def)
+static std::string displaySrcIp(const PktDef &def)
 {
     return def.def.ipHdr.srcAddress.ToString();
 }
-static std::string displayDstIp(PktDef &def)
+static std::string displayDstIp(const PktDef &def)
 {
     return def.def.ipHdr.dstAddress.ToString();
 }
-static std::string displayIPv4Protocol(PktDef &def)
+static std::string displayIPv4Protocol(const PktDef &def)
 {
     return IPProtoToStr(def.def.ipHdr.protocol);
 }
-static std::string displayDSCP(PktDef &def)
+static std::string displayDSCP(const PktDef &def)
 {
     return std::to_string(def.def.ipHdr.DSCP);
 }
-static std::string displayECN(PktDef &def)
+static std::string displayECN(const PktDef &def)
 {
     return std::to_string(def.def.ipHdr.ECN);
 }
-static std::string displaySrcUdpPort(PktDef &def)
+static std::string displaySrcUdpPort(const PktDef &def)
 {
     return std::to_string(def.def.udpHdr.srcPort);
 }
-static std::string displayDstUdpPort(PktDef &def)
+static std::string displayDstUdpPort(const PktDef &def)
 {
     return std::to_string(def.def.udpHdr.dstPort);
 }
-static std::string displayPktLenB(PktDef &def)
+static std::string displayPktLenB(const PktDef &def)
 {
     return std::to_string(def.def.pktLenB);
 }
-static std::string displayPayLenB(PktDef &def)
+static std::string displayPayLenB(const PktDef &def)
 {
     return std::to_string(def.def.payloadLen);
 }
-static std::string displayPeriodUS(PktDef &def)
+static std::string displayPeriodUS(const PktDef &def)
 {
     return std::to_string(def.periodUS);
 }
-static std::string displayNoThreads(PktDef &def)
+static std::string displayNoThreads(const PktDef &def)
 {
     return std::to_string(def.noThreads);
 }

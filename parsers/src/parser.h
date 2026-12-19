@@ -32,11 +32,11 @@ SOFTWARE.
 #include "common.h"
 
 // Bounds check for protocol parsers: verifies that the buffer is present and
-// that [offset, offset + n) lies entirely inside it, without underflowing.
+// that [offset, offset + n) lies entirely inside it. Widening to uint64_t
+// before the addition keeps it underflow- and overflow-safe.
 #define NEED(pBuffer, bufLen, offset, n) \
     (((pBuffer) != NULL) && \
-     ((uint64_t)(offset) <= (uint64_t)(bufLen)) && \
-     ((uint64_t)(n) <= (uint64_t)(bufLen) - (uint64_t)(offset)))
+     (((uint64_t)(offset) + (uint64_t)(n)) <= (uint64_t)(bufLen)))
 
 
 #endif

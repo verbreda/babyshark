@@ -50,7 +50,7 @@ class MACAddress
     public:
 
     explicit MACAddress();
-    explicit MACAddress(uint8_t *pByteArray);
+    explicit MACAddress(const uint8_t *pByteArray);
     explicit MACAddress(const char * const str);
 
     void Zero();

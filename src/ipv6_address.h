@@ -56,6 +56,11 @@ class IPv6Address
 
     std::string ToString(void) const;
 
+    // Text form constrained to maxLen characters. Returns the normal
+    // compressed form when it fits; otherwise keeps the longest prefix and
+    // suffix and marks the omitted middle with "..".
+    std::string ToAbbrevString(uint32_t maxLen) const;
+
     Status_t FromString(const char *const str);
 
     // Limited convenience accessor: returns only the first four bytes of the

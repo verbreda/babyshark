@@ -209,13 +209,12 @@ void PageBase::DrawPacketHexView(PktParser & pkt,
 
     if(pkt.tcpHdr.isValid)
     {
-        hdrOffset += FillHdrColors(hdrColors, hdrOffset, COLOR_BRIGHT_MAGENTA,
+        FillHdrColors(hdrColors, hdrOffset, COLOR_BRIGHT_MAGENTA,
             pkt.tcpHdr.dataOffset*4);
     }
 
     uint8_t *pPtr = pkt.lastPacket;
 
-    int col = startCol;
     uint32_t copyLen = MIN(pkt.pktLenB, ETH_MAX_PKT_LEN_B);
 
     //for each row
@@ -228,7 +227,7 @@ void PageBase::DrawPacketHexView(PktParser & pkt,
         }
 
         //Print offset
-        col = startCol;
+        int col = startCol;
         wmove(m_pWin, row, col);
         SetThemeColor(THEME_COLOR_HEADER_FG, THEME_COLOR_PRIMARY_BG);
         mvwprintw(m_pWin, row, col, "%4u ", (uint32_t)b);

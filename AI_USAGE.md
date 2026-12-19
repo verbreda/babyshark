@@ -1,7 +1,7 @@
 # AI-assisted development record
 
 Date of disclosure: 2026-11-29
-Last updated: 2026-12-12
+Last updated: 2026-12-19
 
 ## Tools used
 
@@ -43,6 +43,23 @@ AI was used for both analysis and implementation:
     Debian packaging, parser tests with Cobertura coverage, and optional
     ASan/UBSan tests), complete CPack/Debian metadata, and the associated
     README, INSTALL and TODO updates.
+11. Debian packaging hardening: runtime dependencies are derived from the
+    linked binary with `dpkg-shlibdeps`, and a generated `preinst` fails early
+    on a target whose glibc is older than the ELF symbol requirements. CI
+    verifies the resulting control metadata.
+12. Default theme changed to `dark` (selected by name), so a fresh profile
+    starts on the dark theme without reordering the built-in theme list.
+13. Ctrl+Up and Ctrl+Down now scroll the help view as well as the hex packet
+    view, using app-defined key bindings instead of hard-coded ncurses codes.
+14. `TCPPortToStr()` now returns `std::string` instead of writing into a
+    caller buffer, matching `UDPPortToStr()`.
+15. Long IPv6 addresses are abbreviated in the Layer-3 table through
+    `IPv6Address::ToAbbrevString()`, which keeps the longest fitting prefix and
+    suffix at group boundaries.
+16. Remaining cppcheck style/performance advisories were resolved (bounds
+    macro, const-correctness, initializer lists, `override`, dead code, and
+    casts). The documented analysis command now reports no advisories outside
+    the vendored `tinyxml2`.
 
 ## Files touched by AI
 
@@ -58,7 +75,8 @@ scripts under `scripts/`, and the CI definitions `.gitlab-ci.yml` and
 * Root/build — `CMakeLists.txt`, `LICENSE`, `README.md`, `INSTALL`,
   `AI_USAGE.md`, `TODO.txt`, `.gitignore`, `.gitlab-ci.yml`,
   `.github/workflows/ci.yml`, `scripts/gen_help_cpp.sh`,
-  `scripts/run_cppcheck.sh` and `scripts/postinst`.
+  `scripts/gen_deb_preinst.sh`, `scripts/run_cppcheck.sh` and
+  `scripts/postinst`.
 
 `help.txt` was also edited by AI (two keystroke/documentation corrections), but
 it is rendered verbatim in the application's help screen, so no inline comment
@@ -81,9 +99,11 @@ scratch for this project rather than copied from external sources.
 * 25 parser tests pass with the initialized `googletest-src` submodule under
   both the normal test build and the ASan/UBSan build.
 * The generated Debian package was inspected with `dpkg-deb` to confirm its
-  metadata, dependencies and executable `postinst`.
-* cppcheck: 0 errors and 0 warnings; remaining output is optional style and
-  performance advice only.
+  metadata, dependencies, generated `preinst` and executable `postinst`.
+* cppcheck: 0 errors, 0 warnings, and 0 style/performance advisories outside
+  the vendored `tinyxml2`.
+* IPv6 abbreviation was checked against long, compressed, and loopback
+  addresses; `ctest` passes in the test build.
 
 ## How the notice appears in code
 

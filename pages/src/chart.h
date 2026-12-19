@@ -81,12 +81,12 @@ struct Chart
     int dataColor;
 
     Chart(
-        std::string title,
-        std::string xTitle,
-        std::string yTitle,
+        const std::string &title,
+        const std::string &xTitle,
+        const std::string &yTitle,
         uint32_t startRow, uint32_t startCol, uint32_t rows, uint32_t cols);
 
-    void Draw(WINDOW *pWin, double *pSeries, uint32_t seriesCnt);
+    void Draw(WINDOW *pWin, const double *pSeries, uint32_t seriesCnt);
     void AutoScaleY(const double *pSeries, uint32_t seriesCnt);
 };
 

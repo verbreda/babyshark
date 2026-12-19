@@ -54,7 +54,8 @@ SOFTWARE.
 #define PKT_VIEW_ROWS (GetInputRow()-PKT_VIEW_START-1)
 
 PageRaw::PageRaw(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data) :
-    PageBase(pWin, rows, cols, data, "Raw")
+    PageBase(pWin, rows, cols, data, "Raw"),
+    m_pktDataRows(0)
 {
     m_hexViewRowStartOffset = 0;
 

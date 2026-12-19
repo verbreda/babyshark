@@ -101,6 +101,61 @@ std::string IPv6Address::ToString(void) const
     return ss.str();
 }
 
+std::string IPv6Address::ToAbbrevString(uint32_t maxLen) const
+{
+    std::string full = ToString();
+    if(maxLen == 0)
+    {
+        return "";
+    }
+    if(full.length() <= maxLen)
+    {
+        return full;
+    }
+    if(maxLen <= 2)
+    {
+        return full.substr(0, maxLen);
+    }
+
+    // Cut only at group boundaries so a group is never split in half, and mark
+    // the omitted middle with "..". Using "::" here would claim the elided
+    // groups are zero, which they are not.
+    const std::string marker = "..";
+
+    // Prefer the longest surviving prefix, then the longest suffix: the prefix
+    // identifies the network and is the more useful part to keep.
+    for(size_t prefixLen = full.length() - 1; prefixLen > 0; prefixLen--)
+    {
+        // A prefix must end exactly on a group boundary, not on a ':' that is
+        // part of a "::" run.
+        if((full[prefixLen] != ':') || (full[prefixLen - 1] == ':'))
+        {
+            continue;
+        }
+
+        for(size_t suffixStart = prefixLen + 1; suffixStart < full.length();
+            suffixStart++)
+        {
+            // A suffix must start at the beginning of a group.
+            if((full[suffixStart - 1] != ':') || (full[suffixStart] == ':'))
+            {
+                continue;
+            }
+
+            size_t length = prefixLen + marker.length() +
+                (full.length() - suffixStart);
+            if(length <= maxLen)
+            {
+                return full.substr(0, prefixLen) + marker +
+                    full.substr(suffixStart);
+            }
+        }
+    }
+
+    // Very narrow fields have no room for a group boundary.
+    return full.substr(0, maxLen);
+}
+
 void IPv6Address::Zero()
 {
     memset(ipAddr, 0, IPV6_ADDRESS_SIZE);

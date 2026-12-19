@@ -39,7 +39,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake xxd libpcap-dev libncurses-dev \
-            libcap2-bin dpkg-dev gcovr
+            libcap2-bin dpkg-dev file gcovr
 
       - name: Configure
         run: >
@@ -53,6 +53,18 @@ jobs:
       - name: Package Debian
         if: matrix.build_type == 'Release'
         run: cpack --config ${{ matrix.build_dir }}/CPackConfig.cmake -G DEB
+
+      - name: Verify Debian metadata
+        if: matrix.build_type == 'Release'
+        run: |
+          deb=$(ls ${{ matrix.build_dir }}/*.deb)
+          dpkg-deb --ctrl-tarfile "$deb" | tar -tf - | grep -q '^\./preinst$'
+          dpkg-deb -I "$deb" | grep -q 'libc6 (>='
+          dpkg-deb -I "$deb" | grep -q 'libstdc++6 (>='
+          if dpkg-deb -I "$deb" | grep -q 'libc6-dev'; then
+            echo "Debian package still depends on libc6-dev" >&2
+            exit 1
+          fi
 
       - name: Upload Debian package
         if: matrix.build_type == 'Release'
@@ -76,7 +88,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake xxd libpcap-dev libncurses-dev \
-            libcap2-bin dpkg-dev gcovr
+            libcap2-bin dpkg-dev file gcovr
 
       - name: Configure
         run: >
@@ -131,7 +143,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake xxd libpcap-dev libncurses-dev \
-            libcap2-bin dpkg-dev gcovr
+            libcap2-bin dpkg-dev file gcovr
 
       - name: Configure
         run: >

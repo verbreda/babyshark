@@ -39,6 +39,14 @@ using namespace tinyxml2;
 
 namespace
 {
+    const char * const DEFAULT_THEME_NAME = "dark";
+
+    uint32_t DefaultThemeIndex(Themes &themes)
+    {
+        uint32_t idx = themes.NameToIndex(DEFAULT_THEME_NAME);
+        return (idx < themes.GetCount()) ? idx : 0;
+    }
+
     bool GetUnsignedAttribute(const XMLElement *pElem, const char *pName,
         uint32_t defaultValue, uint32_t minValue, uint32_t maxValue, uint32_t &value)
     {
@@ -83,7 +91,7 @@ namespace
 
 ConfigData::ConfigData()
 {
-    m_selectedThemeIndex = 0;
+    m_selectedThemeIndex = DefaultThemeIndex(m_themes);
 }
 
 Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
@@ -93,7 +101,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
     {
         PacketDefs.clear();
         m_themes = Themes();
-        m_selectedThemeIndex = 0;
+        m_selectedThemeIndex = DefaultThemeIndex(m_themes);
 
         XMLElement * pPktDefs = doc.FirstChildElement("packetDefs");
 
@@ -105,7 +113,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
                 {
                     continue;
                 }
-                XMLElement *pPktDef = pChild;
+                const XMLElement *pPktDef = pChild;
                 PktDef pktDef;
                 bool valid = true;
 
@@ -266,7 +274,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
                 {
                     continue;
                 }
-                XMLElement *pTheme = pChild;
+                const XMLElement *pTheme = pChild;
                 Theme theme = {};
                 const char *pThemeName = pTheme->Attribute("name");
                 if (pThemeName != NULL)
@@ -291,7 +299,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
             }
         }
 
-        XMLElement * pAppearance = doc.FirstChildElement("appearance");
+        const XMLElement * pAppearance = doc.FirstChildElement("appearance");
         if(pAppearance != NULL)
         {
             const char *pSelectedTheme = pAppearance->Attribute("selectedTheme");

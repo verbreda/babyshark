@@ -198,7 +198,6 @@ uint32_t PageL3::GetRowsPerEntry(void)
 std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    char tmpStr[32];
 
     struct StreamItem *pItem = GetData().Streams.GetItem(entryIdx);
 
@@ -225,6 +224,7 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
 
         if(line == 0)
         {
+            char tmpStr[32];
             switch(col)
             {
                 case COL_IDX_IP:
@@ -234,7 +234,7 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 }
                 else if(pkt.ipv6Hdr.isValid)
                 {
-                    str = pkt.ipv6Hdr.dstAddress.ToString();
+                    str = pkt.ipv6Hdr.dstAddress.ToAbbrevString(COL_WIDTH_IP);
                 }
                 else
                 {
@@ -270,9 +270,7 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 {
                     if(GetData().IsPortNamesEnabled())
                     {
-                        char portName[16] = {0};
-                        TCPPortToStr(pkt.tcpHdr.dstPort, portName);
-                        str = std::string(portName);
+                        str = TCPPortToStr(pkt.tcpHdr.dstPort);
                     }
                     else
                     {
@@ -323,7 +321,7 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 }
                 else if(pkt.ipv6Hdr.isValid)
                 {
-                    str = pkt.ipv6Hdr.srcAddress.ToString();
+                    str = pkt.ipv6Hdr.srcAddress.ToAbbrevString(COL_WIDTH_IP);
                 }
                 break;
                 case COL_IDX_PORT:
@@ -342,9 +340,7 @@ std::string PageL3::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t
                 {
                     if(GetData().IsPortNamesEnabled())
                     {
-                        char portName[16] = {0};
-                        TCPPortToStr(pkt.tcpHdr.srcPort, portName);
-                        str = std::string(portName);
+                        str = TCPPortToStr(pkt.tcpHdr.srcPort);
                     }
                     else
                     {

@@ -145,7 +145,7 @@ void StreamList::Sort(StreamSort sortType)
 
     // Remember which stream is selected so sorting does not change the
     // selection to a different stream.
-    StreamItem *pSelected = GetItem(m_selectedIdx);
+    const StreamItem *pSelected = GetItem(m_selectedIdx);
 
     uint32_t order[STREAM_MAX_COUNT];
     std::iota(order, order + STREAM_MAX_COUNT, 0);
@@ -163,7 +163,8 @@ void StreamList::Sort(StreamSort sortType)
                 return inUseA;
             }
 
-            if(inUseA && inUseB)
+            // inUseA == inUseB here: the mismatch case returned above.
+            if(inUseA)
             {
                 int cmp = pA->Compare(sortType, *pB);
                 if(cmp != 0)
@@ -183,7 +184,9 @@ void StreamList::Sort(StreamSort sortType)
     }
     memcpy(m_list, newList, sizeof(m_list));
 
-    m_selectedIdx = STREAM_MAX_COUNT-1;
+    // Default to the first row. The last slot is usually empty, so it is a
+    // poor fallback when no selected stream is found after sorting.
+    m_selectedIdx = 0;
     for(uint32_t i = 0; i < STREAM_MAX_COUNT; i++)
     {
         if(m_list[i] == pSelected)

@@ -121,12 +121,12 @@ void PortPCAP::DisableRxOffloads()
     // GRO
     eval.cmd = ETHTOOL_GGRO;
     eval.data = 0;
-    ifr.ifr_data = (char*)&eval;
+    ifr.ifr_data = reinterpret_cast<char *>(&eval);
     if((ioctl(fd, SIOCETHTOOL, &ifr) == 0) && (eval.data != 0))
     {
         eval.cmd = ETHTOOL_SGRO;
         eval.data = 0;
-        ifr.ifr_data = (char*)&eval;
+        ifr.ifr_data = reinterpret_cast<char *>(&eval);
         if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
         {
             m_groOffloadWasDisabled = true;
@@ -136,13 +136,13 @@ void PortPCAP::DisableRxOffloads()
     // LRO
     memset(&eval, 0, sizeof(eval));
     eval.cmd = ETHTOOL_GFLAGS;
-    ifr.ifr_data = (char*)&eval;
+    ifr.ifr_data = reinterpret_cast<char *>(&eval);
     if((ioctl(fd, SIOCETHTOOL, &ifr) == 0) &&
         ((eval.data & ETH_FLAG_LRO) != 0))
     {
         eval.cmd = ETHTOOL_SFLAGS;
         eval.data &= ~((uint32_t)ETH_FLAG_LRO);
-        ifr.ifr_data = (char*)&eval;
+        ifr.ifr_data = reinterpret_cast<char *>(&eval);
         if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
         {
             m_lroOffloadWasDisabled = true;
@@ -177,7 +177,7 @@ void PortPCAP::RestoreRxOffloads()
     {
         eval.cmd = ETHTOOL_SGRO;
         eval.data = 1;
-        ifr.ifr_data = (char*)&eval;
+        ifr.ifr_data = reinterpret_cast<char *>(&eval);
         if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
         {
             m_groOffloadWasDisabled = false;
@@ -188,13 +188,13 @@ void PortPCAP::RestoreRxOffloads()
     {
         memset(&eval, 0, sizeof(eval));
         eval.cmd = ETHTOOL_GFLAGS;
-        ifr.ifr_data = (char*)&eval;
+        ifr.ifr_data = reinterpret_cast<char *>(&eval);
         if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
         {
             // Read-modify-write so other flag changes are preserved.
             eval.cmd = ETHTOOL_SFLAGS;
             eval.data |= (uint32_t)ETH_FLAG_LRO;
-            ifr.ifr_data = (char*)&eval;
+            ifr.ifr_data = reinterpret_cast<char *>(&eval);
             if(ioctl(fd, SIOCETHTOOL, &ifr) == 0)
             {
                 m_lroOffloadWasDisabled = false;
@@ -231,7 +231,8 @@ Status_t GetMacAddress(const char * ifName, MACAddress &mac)
         }
         else
         {
-            const unsigned char* macStr = (unsigned char*)ifr.ifr_hwaddr.sa_data;
+            const unsigned char* macStr =
+                reinterpret_cast<const unsigned char *>(ifr.ifr_hwaddr.sa_data);
 
             mac.FromByteArray(macStr);
             close(fd);

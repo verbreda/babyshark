@@ -44,9 +44,9 @@ SOFTWARE.
 #include <unistd.h>
 
 
-static void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts);
+static void captureCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen, struct timeval ts);
 
-static void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen);
+static void transmitCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen);
 
 
 // static inline bool file_exists(const std::string& name)
@@ -60,16 +60,15 @@ Data::Data() : Data(std::string())
 {
 }
 
-Data::Data(const std::string& configFilePath)
+Data::Data(const std::string& configFilePath) :
+    m_isRunning(true),
+    m_isPaused(false),
+    m_totalPausedUS(0),
+    m_pauseStartUS(0),
+    m_showWireStats(false),
+    m_showPortNames(true),
+    m_enableMouse(true)
 {
-    m_isRunning = true;
-    m_isPaused = false;
-    m_totalPausedUS = 0;
-    m_pauseStartUS = 0;
-    m_showWireStats = false;
-    m_showPortNames = true;
-    m_enableMouse = true;
-
     LoadInterfaces();
 
     if(!configFilePath.empty())
@@ -87,7 +86,7 @@ Data::Data(const std::string& configFilePath)
         }
         else
         {
-            struct passwd *pUserInfo = getpwuid(getuid());
+            const struct passwd *pUserInfo = getpwuid(getuid());
             if((pUserInfo != NULL) && (pUserInfo->pw_dir != NULL) &&
                 (pUserInfo->pw_dir[0] != '\0'))
             {
@@ -146,14 +145,14 @@ void Data::SetMouseDisabled(void)
     m_enableMouse = false;
 }
 
-void transmitCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen)
+void transmitCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen)
 {
     pPort->TxStats.AddToStats(packetLen);
 }
 
-void captureCallback(PortPCAP *pPort, void * pRef, uint8_t *pPacket, uint32_t packetLen, struct timeval ts)
+void captureCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen, struct timeval ts)
 {
-    Data *pData = (Data*)pRef;
+    Data *pData = static_cast<Data *>(pRef);
 
     if((pPacket != NULL) && (packetLen > 0 ) && (!pData->IsPaused()))
     {

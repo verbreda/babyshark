@@ -13,16 +13,22 @@ The primary goal of BabyShark is to monitor specific packet "streams" (same sour
 BabyShark supports the following features:
 
 * VLAN-tagged Ethernet frame monitoring
-* IPv4 monitoring
+* IPv4 and IPv6 monitoring (narrow columns abbreviate long IPv6 addresses)
 * Raw packet hex view
 * ARP monitoring
 * Supports both wired and wireless (WiFi) Ethernet
 * Supports bluetooth monitoring
 * Test packet generation / transmittal
   * Packet definitions stored in XML file
-* NCurses colorization
+* NCurses color themes (the default theme is `dark`)
 * Per-stream data totals and wire bandwidth statistics.
 
+## Documentation
+
+The [project wiki](https://github.com/verbreda/babyshark/wiki) covers
+installation and usage, the keyboard reference, `babyshark.xml` configuration
+and themes, packet generation, supported protocols, build and test workflows,
+CI/releases, and the source architecture.
 
 ## Building from source
 
@@ -34,7 +40,7 @@ The following prerequisites must be installed:
 * libpcap-dev (>= 1.0)
 * libncurses-dev (>= 6.0)
 * xxd
-* dpkg-dev (for the Debian package)
+* dpkg-dev and file (for the Debian package)
 
 Run the `build_all.sh` script to build both the Debug and Release versions as
 well as the `.deb` installer. The package is written to `build/release` with a
@@ -72,6 +78,14 @@ sudo dpkg -i build/release/babyshark_*.deb
 The package installs to `/usr/sbin/babyshark`. Install `libcap2-bin` on the
 target if it is not already present so the maintainer script can apply the
 capture capabilities.
+
+Runtime dependencies are calculated from the linked binary with
+`dpkg-shlibdeps`, so `dpkg` verifies the actual `libc6`, `libstdc++6`,
+`libpcap` and ncurses requirements before installing. A generated `preinst`
+also checks the target's glibc version against the binary's ELF symbol
+requirements and fails with a clear message if it is too old. This happens
+for every package built from this project, including CI release artifacts;
+no per-release metadata edits are needed.
 
 ## Building with unit tests
 

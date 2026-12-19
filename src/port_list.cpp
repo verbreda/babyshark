@@ -29,6 +29,7 @@ SOFTWARE.
 #include <stdlib.h>
 #include <pcap.h>
 #include <cstring>
+#include <algorithm>
 
 
 PortList::PortList()
@@ -98,7 +99,7 @@ Status_t PortList::QueryInterfaces()
     m_selectedIdx = 0;
 
     uint32_t id = 0;
-    for(pcap_if_t *pDev = alldevsp; pDev != NULL; pDev= pDev->next)
+    for(const pcap_if_t *pDev = alldevsp; pDev != NULL; pDev= pDev->next)
     {
         struct pcap_addr * pcapaddr = pDev->addresses;
 
@@ -119,7 +120,7 @@ Status_t PortList::QueryInterfaces()
             }
             if(pcapaddr->addr->sa_family  == AF_INET)
             {
-                sockaddr_in *ipsaddr = (sockaddr_in *)pcapaddr->addr;
+                sockaddr_in *ipsaddr = reinterpret_cast<sockaddr_in *>(pcapaddr->addr);
                 ip.FromUint32(htonl(ipsaddr->sin_addr.s_addr));
                 break;
             }
@@ -131,14 +132,12 @@ Status_t PortList::QueryInterfaces()
         }
 
         PortPCAP *pEntry = NULL;
-        for(auto it = previous.begin(); it != previous.end(); it++)
+        auto it = std::find_if(previous.begin(), previous.end(),
+            [pDev](const PortPCAP *pOld) { return strcmp(pOld->ifName, pDev->name) == 0; });
+        if(it != previous.end())
         {
-            if(strcmp((*it)->ifName, pDev->name) == 0)
-            {
-                pEntry = *it;
-                previous.erase(it);
-                break;
-            }
+            pEntry = *it;
+            previous.erase(it);
         }
 
         if(pEntry != NULL)

@@ -12,8 +12,15 @@ To install it on Debian or Ubuntu:
 
 The package installs /usr/sbin/babyshark. Its postinst grants cap_net_raw and
 cap_net_admin so the program can capture packets without root. Install
-libcap2-bin on the target if it is not already present. To build a package
-that does not change capabilities, configure with:
+libcap2-bin on the target if it is not already present.
+
+Runtime dependencies are generated from the linked binary with dpkg-shlibdeps,
+so dpkg checks libc6, libstdc++6, libpcap and ncurses at install time. A
+generated preinst also compares the target's glibc version with the minimum
+required by the binary and aborts with a clear error on unsupported systems.
+Building the package therefore requires `file` in addition to dpkg-dev.
+
+To build a package that does not change capabilities, configure with:
 
     -DBABYSHARK_DEB_SETCAP=OFF
 

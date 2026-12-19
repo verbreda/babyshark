@@ -139,9 +139,6 @@ std::string PageICMP::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32
 
     uint64_t nowUS = getTimeUS();
 
-    uint32_t requestAgeS;
-    uint32_t responseAgeS;
-        
     if(line == 0)
     {
         switch(col)
@@ -166,9 +163,8 @@ std::string PageICMP::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32
             str = std::to_string(icmpEntry.responseCount);
             break;
             case COL_IDX_AGE:
-            requestAgeS  = (icmpEntry.lastRequestTimeUS == 0) ? 0:
-                (nowUS - icmpEntry.lastRequestTimeUS) /1000000ull;
-            str = std::to_string(requestAgeS);
+            str = std::to_string((icmpEntry.lastRequestTimeUS == 0) ? 0 :
+                (nowUS - icmpEntry.lastRequestTimeUS) /1000000ull);
             break;
 
             default:
@@ -186,9 +182,8 @@ std::string PageICMP::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32
             break;
             
             case COL_IDX_AGE:
-            responseAgeS  = (icmpEntry.lastResponseTimeUS == 0) ? 0:
-                (nowUS - icmpEntry.lastResponseTimeUS) /1000000ull;
-            str = std::to_string(responseAgeS);
+            str = std::to_string((icmpEntry.lastResponseTimeUS == 0) ? 0 :
+                (nowUS - icmpEntry.lastResponseTimeUS) /1000000ull);
             break;
             
             default:

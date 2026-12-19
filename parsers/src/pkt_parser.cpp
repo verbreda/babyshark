@@ -31,7 +31,7 @@ SOFTWARE.
 #include <cstdint>
 #include <vector>
 
-Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
+Status_t PktParser::Parse(const uint8_t * pPkt, uint32_t pktLen)
 {
     //Clear() resets every sub-parser before a new packet is decoded.
     Clear();
@@ -41,9 +41,11 @@ Status_t PktParser::Parse(uint8_t * pPkt, uint32_t pktLen)
         return STATUS_ERROR;
     }
     
-    this->pktLenB = pktLen;
-
+    // Keep the stored length consistent with the bytes actually owned. The
+    // caller normally drops oversized frames, but the parser must remain safe
+    // when it is handed one directly.
     uint32_t copyLen = MIN(pktLen, (uint32_t)ETH_MAX_PKT_LEN_B);
+    this->pktLenB = copyLen;
 
     memcpy(this->lastPacket, pPkt, copyLen);
 
@@ -364,7 +366,6 @@ uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
             return 0;
         }
         this->pktLenB = ethPktLen;
-        this->payloadLen = payloadLen;
         return ethPktLen;
     }
 
@@ -405,7 +406,6 @@ uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
 
         memcpy(pPktBuffer, &scratch[0], ethPktLen);
         this->pktLenB = ethPktLen;
-        this->payloadLen = payloadLen;
         return ethPktLen;
     }
 
@@ -453,7 +453,6 @@ uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
 
         memcpy(pPktBuffer, &scratch[0], ethPktLen);
         this->pktLenB = ethPktLen;
-        this->payloadLen = payloadLen;
         return ethPktLen;
     }
     else if(ethHdr.isValid && !ipHdr.isValid && !otherProtocolValid)
@@ -472,7 +471,6 @@ uint32_t PktParser::Build(uint8_t *pPktBuffer, uint8_t *pPayload,
             return 0;
         }
         this->pktLenB = ethPktLen;
-        this->payloadLen = payloadLen;
         return ethPktLen;
     }
     else

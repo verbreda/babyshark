@@ -10,6 +10,11 @@ if(NOT XXD_BIN)
   message(FATAL_ERROR "xxd is required to generate help.cpp")
 endif()
 
+find_program(OBJDUMP_BIN NAMES objdump)
+if(NOT OBJDUMP_BIN)
+  message(FATAL_ERROR "objdump is required to generate the Debian glibc check")
+endif()
+
 message("${CMAKE_PROJECT_NAME} version ${CMAKE_PROJECT_VERSION}")
 
 FILE(GLOB CPP_SOURCES_NO_MAIN CONFIGURE_DEPENDS src/*.cpp)
@@ -75,6 +80,17 @@ add_custom_command(
             ${CMAKE_SOURCE_DIR}/scripts/gen_help_cpp.sh
             ${CMAKE_SOURCE_DIR}/help.txt ${CMAKE_CURRENT_BINARY_DIR}/help.cpp)
 
+# Generate a preinst check from the binary's actual GLIBC symbol requirements.
+# This runs on every build so a package can never ship with a stale glibc floor.
+add_custom_command(
+    TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E env OBJDUMP_BIN=${OBJDUMP_BIN}
+            ${CMAKE_SOURCE_DIR}/scripts/gen_deb_preinst.sh
+            $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
+            ${CMAKE_CURRENT_BINARY_DIR}/preinst
+    COMMENT "Generating Debian preinst glibc check"
+    VERBATIM)
+
 #Install instructions for main executable
 install(TARGETS ${CMAKE_PROJECT_NAME}
 COMPONENT linapp
@@ -98,11 +114,19 @@ SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "David Verbree <david@verbree.org>")
 SET(CPACK_DEBIAN_PACKAGE_SECTION "net")
 SET(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 SET(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
-SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libpcap-dev (>=1.0), libncurses-dev (>=6.0), libc6-dev (>=2.0), libcap2-bin")
+# Generate runtime dependencies from the linked binary (libc6, libstdc++6,
+# libpcap, ncurses, etc.) rather than hard-coding the build host's versions.
+SET(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+
+# dpkg runs preinst before unpacking, so an unsupported glibc fails early with
+# a clear message. postinst is only needed when capability changes are enabled.
+SET(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_BINARY_DIR}/preinst")
 if(BABYSHARK_DEB_SETCAP)
-  # Debian runs this control file as root after unpacking, so capability
-  # changes happen on the target system rather than on the install host.
-  SET(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_SOURCE_DIR}/scripts/postinst;")
+  # libcap2-bin provides setcap for the postinst. Debian runs that control
+  # file as root after unpacking, so capabilities are changed on the target.
+  SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libcap2-bin")
+  LIST(APPEND CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
+       "${CMAKE_SOURCE_DIR}/scripts/postinst")
 endif()
 INCLUDE(CPack)
 

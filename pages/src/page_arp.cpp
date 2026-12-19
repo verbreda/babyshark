@@ -139,9 +139,6 @@ std::string PageARP::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_
 
     uint64_t nowUS = getTimeUS();
 
-    uint32_t requestAgeS;
-    uint32_t responseAgeS;
-        
     if(line == 0)
     {
         switch(col)
@@ -166,9 +163,8 @@ std::string PageARP::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_
             str = std::to_string(arpEntry.responseCount);
             break;
             case COL_IDX_AGE:
-            requestAgeS  = (arpEntry.lastRequestTimeUS == 0) ? 0:
-                (nowUS - arpEntry.lastRequestTimeUS) /1000000ull;
-            str = std::to_string(requestAgeS);
+            str = std::to_string((arpEntry.lastRequestTimeUS == 0) ? 0 :
+                (nowUS - arpEntry.lastRequestTimeUS) /1000000ull);
             break;
 
             default:
@@ -186,9 +182,8 @@ std::string PageARP::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_
             break;
             
             case COL_IDX_AGE:
-            responseAgeS  = (arpEntry.lastResponseTimeUS == 0) ? 0:
-                (nowUS - arpEntry.lastResponseTimeUS) /1000000ull;
-            str = std::to_string(responseAgeS);
+            str = std::to_string((arpEntry.lastResponseTimeUS == 0) ? 0 :
+                (nowUS - arpEntry.lastResponseTimeUS) /1000000ull);
             break;
             
             default:

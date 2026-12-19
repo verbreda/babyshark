@@ -28,6 +28,7 @@ SOFTWARE.
 
 
 #include "pages.h"
+#include "draw_common.h"
 #include "page_l2.h"
 #include "page_l3.h"
 #include "page_raw.h"
@@ -284,6 +285,27 @@ void Pages::ShowSplash(void)
 #define WIDTH 80
 #define HEIGHT 25
 
+
+// ncurses assigns the numeric codes for kUP5/kDN5/kHOM5/... dynamically from
+// the terminfo entry (and they differ by build and by terminal). Hard-coded
+// values therefore only work on the machine they were captured on. Bind the
+// escape sequences to our own stable codes instead; define_key() overrides
+// ncurses' built-in mappings, so modified navigation keys work with any TERM.
+static void DefineControlKeys(void)
+{
+    define_key("\033[1;5A", KEY_CTRL_UP);
+    define_key("\033[1;5B", KEY_CTRL_DN);
+    define_key("\033[1;5H", KEY_CTRL_HOME);
+    define_key("\033[1;5F", KEY_CTRL_END);
+    define_key("\033[5;5~", KEY_CTRL_PGUP);
+    define_key("\033[6;5~", KEY_CTRL_PGDN);
+
+    // Older terminals omit the "1;" modifier on modified cursor keys.
+    define_key("\033[5A", KEY_CTRL_UP);
+    define_key("\033[6B", KEY_CTRL_DN);
+}
+
+
 Pages::Pages(Data &data) : m_data(data)
 {
     m_pWin = m_session.Begin();
@@ -307,6 +329,8 @@ Pages::Pages(Data &data) : m_data(data)
 
     keypad(m_pWin, TRUE);
     nodelay(m_pWin, TRUE);
+
+    DefineControlKeys();
 
     //Restore normal stdout functionality
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -374,6 +398,7 @@ void Pages::DrawStatusBar()
         SetThemeColor(THEME_COLOR_STATUS_DISABLE_FG, THEME_COLOR_STATUS_BG);
         wprintw(m_pWin, "%-3s", "off");
     }
+    SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
 
     //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
     wprintw(m_pWin, " TX: ");
@@ -388,6 +413,7 @@ void Pages::DrawStatusBar()
         SetThemeColor(THEME_COLOR_STATUS_DISABLE_FG, THEME_COLOR_STATUS_BG);
         wprintw(m_pWin, "%-3s", "off");
     }
+    SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
 
     //SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
     wprintw(m_pWin, " Mouse: ");
@@ -401,6 +427,7 @@ void Pages::DrawStatusBar()
         SetThemeColor(THEME_COLOR_STATUS_DISABLE_FG, THEME_COLOR_STATUS_BG);
         wprintw(m_pWin, "%-3s", "off");
     }
+    SetThemeColor(THEME_COLOR_STATUS_FG, THEME_COLOR_STATUS_BG);
 
     if(m_data.IsPaused())
     {
@@ -582,7 +609,11 @@ static bool IsEscapeKeyComplete(const int *keySeq, int seqCnt)
     }
     if(seqCnt < 2)
     {
-        return true; //lone ESC
+        //A lone ESC may just be the first byte of a longer sequence. Keep
+        //reading until a full sequence is recognised (or getch() returns ERR
+        //in nodelay mode); a genuine lone ESC is still dispatched as-is once
+        //input stops.
+        return false;
     }
     if(keySeq[1] != ASCII_KEY_LBRACK)
     {

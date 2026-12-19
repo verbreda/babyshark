@@ -35,7 +35,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake xxd libpcap-dev libncurses-dev \
-            libcap2-bin dpkg-dev gcovr
+            libcap2-bin dpkg-dev file gcovr
 
       - name: Configure tests
         run: >
@@ -57,6 +57,17 @@ jobs:
         run: |
           cmake --build build/release --parallel
           cpack --config build/release/CPackConfig.cmake -G DEB
+
+      - name: Verify Debian metadata
+        run: |
+          deb=$(ls build/release/*.deb)
+          dpkg-deb --ctrl-tarfile "$deb" | tar -tf - | grep -q '^\./preinst$'
+          dpkg-deb -I "$deb" | grep -q 'libc6 (>='
+          dpkg-deb -I "$deb" | grep -q 'libstdc++6 (>='
+          if dpkg-deb -I "$deb" | grep -q 'libc6-dev'; then
+            echo "Debian package still depends on libc6-dev" >&2
+            exit 1
+          fi
 
       - name: Publish GitHub release
         env:

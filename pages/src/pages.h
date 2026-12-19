@@ -126,7 +126,7 @@ class Pages
 
     bool m_refreshPage;
 public:
-    Pages(Data &data);
+    explicit Pages(Data &data);
     ~Pages();
 
 

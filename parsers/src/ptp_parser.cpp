@@ -35,7 +35,7 @@ SOFTWARE.
 #include <type_traits>
 
 
-inline std::string BufferToHexStr(uint8_t * pBuf, uint32_t len)
+inline std::string BufferToHexStr(const uint8_t * pBuf, uint32_t len)
 {
     std::stringstream ss;
     ss << std::hex;
@@ -222,7 +222,7 @@ Status_t PTPParser::ParseV1(const uint8_t * const pPacket,
     v1.versionNet = PACK_U16_ARR(pPacket, offset);
     offset += 2;
 
-    strncpy(v1.subdomain, (const char *)&pPacket[offset],
+    strncpy(v1.subdomain, reinterpret_cast<const char *>(&pPacket[offset]),
         sizeof(v1.subdomain) - 1);
     v1.subdomain[sizeof(v1.subdomain) - 1] = '\0';
     offset += 16;
@@ -446,7 +446,6 @@ Status_t PTPParser::ParseV1(const uint8_t * const pPacket,
             uint32_t sec = PACK_U32_ARR(pPacket, offset);
             offset += 4;
             uint32_t ns = PACK_U32_ARR(pPacket, offset);
-            offset += 4;
 
             v1.fup.preciseOriginTimestampS = 
                 (double)sec + ((double)ns / 1000000000.0);
@@ -490,7 +489,6 @@ Status_t PTPParser::ParseV1(const uint8_t * const pPacket,
             v1.dlyRsp.reqSrcPortId = PACK_U16_ARR(pPacket, offset);
             offset += 2;
             v1.dlyRsp.reqSrcSequId = PACK_U16_ARR(pPacket, offset);
-            offset += 2;
 
             isValid = true;
             return STATUS_OK;
@@ -669,7 +667,6 @@ Status_t PTPParser::ParseV2(const uint8_t * const pPacket,
         sec += PACK_U32_ARR(pPacket, offset);
         offset += 4;
         uint32_t ns32 = PACK_U32_ARR(pPacket, offset);
-        offset += 4;
         v2.sync.originTimestampS = (double)sec + ((double)ns32 / 1000000000.0);
 
         //todo follow_up tlv
@@ -701,7 +698,6 @@ Status_t PTPParser::ParseV2(const uint8_t * const pPacket,
             return STATUS_ERROR;
         }
         memcpy(v2.pDlyRsp.requestingPortId, &pPacket[offset], 10);
-        offset += 10;
 
         isValid = true;
         return STATUS_OK;
@@ -719,7 +715,6 @@ Status_t PTPParser::ParseV2(const uint8_t * const pPacket,
         sec += PACK_U32_ARR(pPacket, offset);
         offset += 4;
         uint32_t ns32 = PACK_U32_ARR(pPacket, offset);
-        offset += 4;
         v2.fup.preciseOriginTimestampS = (double)sec + ((double)ns32 / 1000000000.0);
 
         //todo follow_up tlv
@@ -746,7 +741,6 @@ Status_t PTPParser::ParseV2(const uint8_t * const pPacket,
             return STATUS_ERROR;
         }
         memcpy(v2.pDlyRspFup.requestingPortId, &pPacket[offset], 10);
-        offset += 10;
         isValid = true;
         return STATUS_OK;
     }

@@ -30,6 +30,7 @@ SOFTWARE.
 #define _TCP_PARSER_H
 
 #include "common.h"
+#include <string>
 
 #define TCP_HDR_MIN_LEN_B 20
 
@@ -119,6 +120,6 @@ struct TCPParser
 };
 
 
-void TCPPortToStr(uint16_t portNo, char * portName);
+std::string TCPPortToStr(uint16_t portNo);
 
 #endif

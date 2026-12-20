@@ -33,6 +33,11 @@ Raised from this file:
 
 COMPLETED
 ---------
+- PortPCAP/PortList adapter files were removed. pcap lifecycle, interface
+  discovery and statistics now go directly through
+  pcap_iface_mgr::InterfaceManager/InterfaceSession from Data. File/line
+  references to src/port*.cpp and src/port_list.* below are historical.
+
 - Capture thread start is now idempotent.
   src/port.cpp:531-569 - StartCapture() takes m_captureMutex, refuses to
   start when isActive is set, and reaps a stale joinable handle before

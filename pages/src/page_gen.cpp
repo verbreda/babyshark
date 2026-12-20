@@ -28,8 +28,7 @@ SOFTWARE.
 
 #include "draw_common.h"
 #include "page_gen.h"
-#include "port.h"
-#include "port_list.h"
+#include <net/if.h>
 
 
 #define COL_IDX_ID 0
@@ -113,7 +112,7 @@ uint32_t PageGen::GetColumnCount(void)
 
 uint32_t PageGen::GetRowCount(void)
 {
-    return GetData().Ports.size();
+    return (uint32_t)GetData().InterfaceCount();
 }
 
 
@@ -121,13 +120,16 @@ uint32_t PageGen::GetRowCount(void)
 std::string PageGen::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    if(entryIdx >= GetData().Ports.size())
+    if(entryIdx >= GetData().InterfaceCount())
     {
         return str;
     }
-    PortPCAP *pEntry = GetData().Ports.at(entryIdx);
-    if(pEntry != NULL)
+    const pcap_iface_mgr::InterfaceInfo info = GetData().InterfaceAt(entryIdx);
+    const pcap_iface_mgr::InterfaceSession* pSession =
+        GetData().SessionAt(entryIdx);
+    if((pSession != NULL) && !info.name.empty())
     {
+        const PktDef txPacket = GetData().TxPacket(entryIdx);
         switch(col)
         {
             case COL_IDX_ID:
@@ -135,11 +137,11 @@ std::string PageGen::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_
             break;
 
             case COL_IDX_NAME:
-            str = std::string(pEntry->ifName);
+            str = info.name;
             break;
 
             case COL_IDX_TX_STATUS:
-            if(pEntry->isTxActive)
+            if(pSession->transmit_active())
             {
                 str = "Active";
             }
@@ -150,11 +152,11 @@ std::string PageGen::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_
             break;
 
             case COL_IDX_TX_PKT:
-            str = pEntry->TxPacket().name;
+            str = txPacket.name;
             break;
 
             case COL_IDX_TX_SEQ:
-            str = std::to_string(pEntry->TxPacket().def.ethHdr.seqNo);
+            str = std::to_string(txPacket.def.ethHdr.seqNo);
             break;
 
             default:
@@ -174,13 +176,14 @@ uint32_t PageGen::GetHeaderCount(void)
 
 ThemeColor PageGen::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
-    if(entryIdx >= GetData().Ports.size())
+    if(entryIdx >= GetData().InterfaceCount())
     {
         return THEME_COLOR_NORMAL_FG;
     }
-    const PortPCAP *pEntry = GetData().Ports.at(entryIdx);
+    const pcap_iface_mgr::InterfaceSession* pSession =
+        GetData().SessionAt(entryIdx);
 
-    if(pEntry != NULL)
+    if(pSession != NULL)
     {
         switch(col)
         {
@@ -189,7 +192,7 @@ ThemeColor PageGen::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t 
             break;
 
             case COL_IDX_TX_STATUS:
-            if(pEntry->isTxActive)
+            if(pSession->transmit_active())
             {
                 return THEME_COLOR_ACTIVE_FG;
             }
@@ -209,9 +212,9 @@ ThemeColor PageGen::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t 
 
 void PageGen::DrawData()
 {
-    GetData().Ports.LockPortList();
+    GetData().LockInterfaces();
     TableDef::DrawData(m_pWin);
-    GetData().Ports.UnlockPortList();
+    GetData().UnlockInterfaces();
 
 
     int32_t row = HEADER_ROW_START;
@@ -245,22 +248,22 @@ void PageGen::DrawHeaders()
 
 bool PageGen::OnKeyPress(int ch)
 {
-    uint32_t selectedPort = GetData().Ports.SelectedIdx();
-    PortPCAP *pSelectedPort = NULL;
+    uint32_t selectedPort = GetData().SelectedIdx();
+    pcap_iface_mgr::InterfaceSession* pSelectedSession = NULL;
 
-    if((selectedPort < GetData().Ports.size()) &&
-        (GetData().Ports.at(selectedPort) != NULL))
+    if((selectedPort < GetData().InterfaceCount()))
     {
-        pSelectedPort = GetData().Ports.at(selectedPort);
+        pSelectedSession = GetData().SessionAt(selectedPort);
     }
 
 
     if((ch >= 'a') && (ch < ('a' + (int)GetConfig().PacketDefs.size())))
     {
-        if(pSelectedPort != NULL)
+        if(pSelectedSession != NULL)
         {
             int pktDefIdx = ch - 'a';
-            pSelectedPort->SetTxPacket(GetConfig().PacketDefs[pktDefIdx]);
+            GetData().SetTxPacket(selectedPort,
+                GetConfig().PacketDefs[pktDefIdx]);
             return true;
         }
     }
@@ -269,27 +272,27 @@ bool PageGen::OnKeyPress(int ch)
         switch(ch)
         {
             case ' ':
-            if(pSelectedPort != NULL)
+            if(pSelectedSession != NULL)
             {
-                if(!pSelectedPort->isActive)
+                if(!pSelectedSession->is_open())
                 {
-                    pSelectedPort->PortOpen();
+                    GetData().OpenInterface(selectedPort);
                 }
 
-                if(!pSelectedPort->isTxActive)
+                if(!pSelectedSession->transmit_active())
                 {
-                    if(pSelectedPort->TxPacket().name == "undefined")
+                    if(GetData().TxPacket(selectedPort).name == "undefined")
                     {
                         ErrorMsg("ERROR: need to assign packet definition to interface");
                     }
-                    else if(pSelectedPort->StartTransmit() != STATUS_OK)
+                    else if(GetData().StartTransmit(selectedPort) != STATUS_OK)
                     {
                         ErrorMsg("ERROR: unable to start transmit");
                     }
                 }
                 else
                 {
-                    pSelectedPort->StopTransmit();
+                    GetData().StopTransmit(selectedPort);
                 }
             }
 
@@ -299,11 +302,11 @@ bool PageGen::OnKeyPress(int ch)
             case 'R':
             case '+':
             case '-':
-            if(pSelectedPort != NULL)
+            if(pSelectedSession != NULL)
             {
                 //TX thread owns the live definition; modify a copy and let
                 //SetTxPacket() install it under the TX-definition mutex.
-                PktDef def = pSelectedPort->TxPacket();
+                PktDef def = GetData().TxPacket(selectedPort);
                 if(ch == 'R')
                 {
                     def.def.ethHdr.seqNo = 0;
@@ -316,34 +319,33 @@ bool PageGen::OnKeyPress(int ch)
                 {
                     def.def.ethHdr.seqNo--;
                 }
-                pSelectedPort->SetTxPacket(def);
+                GetData().SetTxPacket(selectedPort, def);
             }
             break;
 
             case 'A':
-                for (size_t i = 0; i < GetData().Ports.size(); i++)
+                for (size_t i = 0; i < GetData().InterfaceCount(); i++)
                 {
-                    PortPCAP *pPort = GetData().Ports.at(i);
-                    if(pPort == NULL)
+                    if(GetData().SessionAt(i) == NULL)
                     {
                         continue;
                     }
-                    PktDef def = pPort->TxPacket();
+                    PktDef def = GetData().TxPacket(i);
                     if(def.def.ethHdr.isRTagged)
                     {
                         def.def.ethHdr.seqNo = 0;
-                        pPort->SetTxPacket(def);
+                        GetData().SetTxPacket(i, def);
                     }
                 }
                 break;
 
             case KEY_UP:
-            GetData().Ports.LineUp();
+            GetData().LineUp();
             return true;
             break;
 
             case KEY_DOWN:
-            GetData().Ports.LineDown();
+            GetData().LineDown();
             return true;
             break;
 
@@ -358,7 +360,7 @@ bool PageGen::OnKeyPress(int ch)
 
 int32_t PageGen::GetSelectedIdx(void)
 {
-    return (int32_t) GetData().Ports.SelectedIdx();
+    return (int32_t) GetData().SelectedIdx();
 }
 
 
@@ -369,7 +371,7 @@ bool PageGen::OnMouseEvent(MEVENT event)
         int32_t idx = GetEntryByRow((uint32_t)event.y);
         if(idx >= 0)
         {
-            GetData().Ports.SetSelectedIdx((uint32_t)idx);
+            GetData().SetSelectedIdx((uint32_t)idx);
             return true;
         }
     }
@@ -378,7 +380,7 @@ bool PageGen::OnMouseEvent(MEVENT event)
         int32_t idx = GetEntryByRow((uint32_t)event.y);
         if(idx >= 0)
         {
-            GetData().Ports.SetSelectedIdx((uint32_t)idx);
+            GetData().SetSelectedIdx((uint32_t)idx);
             return OnKeyPress(' ');
         }
     }

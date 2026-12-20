@@ -30,11 +30,24 @@ SOFTWARE.
 #define PKT_DEFS_H
 
 #include "common.h"
+#include <thread>
 #include <vector>
 #include <string>
 #include "pkt_parser.h"
 #include "tinyxml2.h"
 #include "constants.h"
+
+// Transmit thread counts are bounded by the CPU capacity of the machine this
+// binary is running on (hardware_concurrency() can return 0 on some systems).
+inline uint32_t MaxTxThreads()
+{
+    static const uint32_t cores = []() -> uint32_t
+    {
+        uint32_t n = std::thread::hardware_concurrency();
+        return (n == 0) ? 1u : n;
+    }();
+    return cores;
+}
 
 
 struct PktDef

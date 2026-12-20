@@ -29,32 +29,35 @@ SOFTWARE.
 #include "data.h"
 
 #include "common.h"
-#include "streamlist.h"
-#include "loglist.h"
-#include "arpdata.h"
-#include "icmpdata.h"
 #include "pkt_parser.h"
-#include "port_list.h"
-#include "pkt_defs.h"
-#include "config.h"
-#include <iostream>
+#include <algorithm>
+#include <cstdio>
 #include <fstream>
+#include <iostream>
+#include <map>
+#include <memory>
 #include <cstdlib>
 #include <pwd.h>
 #include <unistd.h>
 
+namespace {
 
-static void captureCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen, struct timeval ts);
+Status_t FromLibStatus(pcap_iface_mgr::Status status)
+{
+    return (status == pcap_iface_mgr::Status::Ok) ? STATUS_OK : STATUS_ERROR;
+}
 
-static void transmitCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen);
+pcap_iface_mgr::PacketStats g_emptyStats;
 
+} // namespace
 
-// static inline bool file_exists(const std::string& name)
-// {
-//     std::ifstream f(name.c_str());
-//     return f.good();
-// }
+static void captureCallback(pcap_iface_mgr::InterfaceSession& session,
+    const pcap_iface_mgr::CapturedPacket& packet,
+    void* user);
 
+static bool transmitProvider(pcap_iface_mgr::InterfaceSession& session,
+    pcap_iface_mgr::TransmitFrame& frame,
+    void* user);
 
 Data::Data() : Data(std::string())
 {
@@ -110,10 +113,87 @@ Data::~Data()
 
 Status_t Data::LoadInterfaces()
 {
-    Status_t status = Ports.QueryInterfaces();
-    Ports.SetRxCallback(captureCallback, this);
-    Ports.SetTxCallback(transmitCallback, this);
-    return status;
+    // Query first so a failure leaves the previous interface list intact.
+    // discover_interfaces() preserves libpcap's enumeration order for the UI,
+    // while refresh() creates/updates the manager's sessions by name.
+    std::string discoveryError;
+    const std::vector<pcap_iface_mgr::InterfaceInfo> interfaces =
+        pcap_iface_mgr::discover_interfaces(&discoveryError);
+    if(!discoveryError.empty())
+    {
+        m_lastIfaceQueryError = discoveryError;
+        return STATUS_ERROR;
+    }
+
+    const Status_t status = FromLibStatus(m_ifaceManager.refresh());
+    if(status != STATUS_OK)
+    {
+        m_lastIfaceQueryError = m_ifaceManager.last_error();
+        if(m_lastIfaceQueryError.empty())
+        {
+            m_lastIfaceQueryError = "interface discovery failed";
+        }
+        return status;
+    }
+
+    // Reload has always stopped active capture/transmit while preserving the
+    // per-interface app state for interfaces that still exist.
+    m_ifaceManager.close_all();
+    m_lastIfaceQueryError.clear();
+    RebuildInterfaceState(interfaces);
+    return STATUS_OK;
+}
+
+std::string Data::LastQueryError() const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    return m_lastIfaceQueryError;
+}
+
+void Data::RebuildInterfaceState(
+    const std::vector<pcap_iface_mgr::InterfaceInfo>& interfaces)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+
+    std::map<std::string, std::unique_ptr<InterfaceUiState>> previous;
+    for(auto& state : m_ifaceStates)
+    {
+        if(state != nullptr)
+        {
+            previous.emplace(state->name, std::move(state));
+        }
+    }
+
+    m_ifaceInfos = interfaces;
+    m_ifaceStates.clear();
+    m_ifaceStates.reserve(m_ifaceInfos.size());
+
+    for(size_t idx = 0; idx < m_ifaceInfos.size(); idx++)
+    {
+        const std::string& name = m_ifaceInfos[idx].name;
+        std::unique_ptr<InterfaceUiState> state;
+
+        auto it = previous.find(name);
+        if(it != previous.end())
+        {
+            state = std::move(it->second);
+            previous.erase(it);
+        }
+        else
+        {
+            state = std::make_unique<InterfaceUiState>();
+        }
+
+        state->name = name;
+        state->id = (uint32_t)idx;
+        m_ifaceStates.push_back(std::move(state));
+    }
+
+    if(m_selectedIdx >= m_ifaceInfos.size())
+    {
+        m_selectedIdx = m_ifaceInfos.empty() ? 0 :
+            (uint32_t)(m_ifaceInfos.size() - 1);
+    }
 }
 
 void Data::SetWireStats()
@@ -128,12 +208,12 @@ void Data::SetDataStats()
 
 bool Data::IsWireStats()
 {
-    return m_showWireStats;
+    return m_showWireStats.load();
 }
 
 bool Data::IsMouseEnabled(void)
 {
-    return m_enableMouse;
+    return m_enableMouse.load();
 }
 
 void Data::SetMouseEnabled(void)
@@ -145,101 +225,465 @@ void Data::SetMouseDisabled(void)
     m_enableMouse = false;
 }
 
-void transmitCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen)
+static void captureCallback(pcap_iface_mgr::InterfaceSession& session,
+    const pcap_iface_mgr::CapturedPacket& packet,
+    void* user)
 {
-    pPort->TxStats.AddToStats(packetLen);
-}
-
-void captureCallback(PortPCAP *pPort, void * pRef, const uint8_t *pPacket, uint32_t packetLen, struct timeval ts)
-{
-    Data *pData = static_cast<Data *>(pRef);
-
-    if((pPacket != NULL) && (packetLen > 0 ) && (!pData->IsPaused()))
+    Data *pData = static_cast<Data *>(user);
+    if(pData == NULL)
     {
-        PktParser parser;
-        parser.portId = pPort->id;
-        Status_t status = parser.Parse(pPacket, packetLen);
-        bool isFragment = parser.IsFragment();
+        return;
+    }
 
-        // Frames that are neither fully parsed nor a recognised IP fragment
-        // are unsupported. They are still omitted from the byte/packet
-        // totals, but the interface page reports them separately.
-        if((status != STATUS_OK) && !isFragment)
+    const int32_t portId = pData->InterfaceIndex(&session);
+    if((portId < 0) || (packet.data == NULL) || (packet.length == 0) ||
+        pData->IsPaused())
+    {
+        return;
+    }
+
+    PktParser parser;
+    parser.portId = (uint32_t)portId;
+    Status_t status = parser.Parse(packet.data, packet.length);
+    bool isFragment = parser.IsFragment();
+
+    // Frames that are neither fully parsed nor a recognised IP fragment are
+    // unsupported. They are still omitted from the byte/packet totals, but
+    // the interface page reports them separately.
+    if((status != STATUS_OK) && !isFragment)
+    {
+        pData->AddUnsupportedPkt((size_t)portId);
+    }
+
+    // Fragments are logged as individual frames even when a transport header
+    // is incomplete. Only fully parsed, non-fragment packets are eligible for
+    // stream matching and higher-level protocol tracking.
+    if((status == STATUS_OK) || isFragment)
+    {
+        pData->Log.AddEntry(parser, packet.timestamp);
+        pData->RxStats((size_t)portId).AddRxPacket(packet.length);
+
+        if((status == STATUS_OK) && !isFragment)
         {
-            pPort->RxStats.AddUnsupportedPkt();
-        }
-
-        //Fragments are logged as individual frames even when a transport
-        //header is incomplete. Only fully parsed, non-fragment packets are
-        //eligible for stream matching and higher-level protocol tracking.
-        if((status == STATUS_OK) || isFragment)
-        {
-            pData->Log.AddEntry(parser, ts);
-            pPort->RxStats.AddToStats(packetLen);
-
-            if((status == STATUS_OK) && !isFragment)
+            pData->Streams.AddOrUpdate(parser);
+            if(parser.arpHdr.isValid)
             {
-                pData->Streams.AddOrUpdate(parser);
-                if(parser.arpHdr.isValid)
-                {
-                    pData->ARP.AddMessage(parser.arpHdr);
-                }
-                else if(parser.igmpHdr.isValid)
-                {
-                    pData->IGMP.AddMessage(
-                        parser.ipHdr.srcAddress,
-                        parser.ipHdr.dstAddress,
-                        parser.igmpHdr);
-                }
-                else if(parser.icmpHdr.isValid)
-                {
-                    pData->ICMP.AddMessage(
-                        parser.ipHdr.srcAddress,
-                        parser.ipHdr.dstAddress,
-                        parser.icmpHdr);
-                }
+                pData->ARP.AddMessage(parser.arpHdr);
+            }
+            else if(parser.igmpHdr.isValid)
+            {
+                pData->IGMP.AddMessage(
+                    parser.ipHdr.srcAddress,
+                    parser.ipHdr.dstAddress,
+                    parser.igmpHdr);
+            }
+            else if(parser.icmpHdr.isValid)
+            {
+                pData->ICMP.AddMessage(
+                    parser.ipHdr.srcAddress,
+                    parser.ipHdr.dstAddress,
+                    parser.icmpHdr);
             }
         }
     }
 }
 
+static bool transmitProvider(pcap_iface_mgr::InterfaceSession& session,
+    pcap_iface_mgr::TransmitFrame& frame,
+    void* user)
+{
+    InterfaceUiState* state = static_cast<InterfaceUiState*>(user);
+    if((state == NULL) || !session.transmit_active())
+    {
+        return false;
+    }
+
+    uint8_t payload[pcap_iface_mgr::kMaxCaptureBytes];
+    uint8_t packet[pcap_iface_mgr::kMaxCaptureBytes];
+    uint32_t periodUS = 0;
+
+    // Hold the transmit-definition lock across build + inject so multiple
+    // workers leave the interface in sequence-number order. The library's
+    // send() performs pcap_inject() and updates TX wire statistics.
+    {
+        std::lock_guard<std::mutex> lock(state->txMutex);
+        if(!session.transmit_active())
+        {
+            return false;
+        }
+
+        periodUS = state->txPacket.periodUS;
+
+        uint16_t seqNo = state->txPacket.def.ethHdr.seqNo;
+        state->txPacket.def.ethHdr.seqNo++;
+
+        UNPACK_U32_ARR(payload, 0, (uint32_t)seqNo);
+
+        uint32_t fillLen = MIN(state->txPacket.def.payloadLen,
+            (uint32_t)(sizeof(payload) - 4));
+        for(uint32_t i = 4; i < fillLen; i++)
+        {
+            seqNo++;
+            payload[i] = (uint8_t)(seqNo & 0xFF);
+        }
+
+        uint32_t packetLen = state->txPacket.def.Build(packet, payload);
+        if((packetLen > 0) && (packetLen <= sizeof(packet)))
+        {
+            if(session.send(packet, packetLen) != pcap_iface_mgr::Status::Ok)
+            {
+                fprintf(stderr, "Failed to inject packet on %s: %s\n",
+                    session.name().c_str(), session.last_error().c_str());
+            }
+        }
+    }
+
+    // Injection happened in the provider; only use the library for pacing.
+    frame.bytes.clear();
+    frame.period_us = periodUS;
+    return true;
+}
+
+size_t Data::InterfaceCount() const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    return m_ifaceInfos.size();
+}
+
+pcap_iface_mgr::InterfaceInfo Data::InterfaceAt(size_t idx) const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    if(idx >= m_ifaceInfos.size())
+    {
+        return pcap_iface_mgr::InterfaceInfo();
+    }
+    return m_ifaceInfos[idx];
+}
+
+pcap_iface_mgr::InterfaceSession* Data::SessionAt(size_t idx)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    if(idx >= m_ifaceInfos.size())
+    {
+        return NULL;
+    }
+    return m_ifaceManager.find(m_ifaceInfos[idx].name);
+}
+
+const pcap_iface_mgr::InterfaceSession* Data::SessionAt(size_t idx) const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    if(idx >= m_ifaceInfos.size())
+    {
+        return NULL;
+    }
+    return m_ifaceManager.find(m_ifaceInfos[idx].name);
+}
+
+int32_t Data::InterfaceIndex(const pcap_iface_mgr::InterfaceSession* session) const
+{
+    if(session == NULL)
+    {
+        return -1;
+    }
+
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    for(size_t idx = 0; idx < m_ifaceInfos.size(); idx++)
+    {
+        if(m_ifaceInfos[idx].name == session->name())
+        {
+            return (int32_t)idx;
+        }
+    }
+    return -1;
+}
+
+InterfaceUiState* Data::StateAt(size_t idx)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    return (idx < m_ifaceStates.size()) ? m_ifaceStates[idx].get() : NULL;
+}
+
+const InterfaceUiState* Data::StateAt(size_t idx) const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    return (idx < m_ifaceStates.size()) ? m_ifaceStates[idx].get() : NULL;
+}
+
+Status_t Data::OpenInterface(size_t idx)
+{
+    const pcap_iface_mgr::InterfaceInfo info = InterfaceAt(idx);
+    pcap_iface_mgr::InterfaceSession* session = SessionAt(idx);
+    if((session == NULL) || info.name.empty())
+    {
+        return STATUS_ERROR;
+    }
+    if(session->is_open())
+    {
+        fprintf(stderr, "Port %s is already open\n", info.name.c_str());
+        return STATUS_ERROR;
+    }
+
+    Status_t status = FromLibStatus(m_ifaceManager.open(info.name));
+    if(status != STATUS_OK)
+    {
+        fprintf(stderr, "Failed to open port %s: %s\n",
+            info.name.c_str(), m_ifaceManager.last_error().c_str());
+        return status;
+    }
+
+    status = FromLibStatus(m_ifaceManager.start_capture(
+        info.name, captureCallback, this));
+    if(status != STATUS_OK)
+    {
+        fprintf(stderr, "Failed to start capture thread on %s: %s\n",
+            info.name.c_str(), m_ifaceManager.last_error().c_str());
+        m_ifaceManager.close(info.name);
+    }
+    return status;
+}
+
+Status_t Data::CloseInterface(size_t idx)
+{
+    const pcap_iface_mgr::InterfaceInfo info = InterfaceAt(idx);
+    if(info.name.empty())
+    {
+        return STATUS_ERROR;
+    }
+    return FromLibStatus(m_ifaceManager.close(info.name));
+}
+
+Status_t Data::SetCaptureFilter(size_t idx, const std::string& filter)
+{
+    const pcap_iface_mgr::InterfaceInfo info = InterfaceAt(idx);
+    if(info.name.empty())
+    {
+        return STATUS_ERROR;
+    }
+
+    const Status_t status =
+        FromLibStatus(m_ifaceManager.set_filter(info.name, filter));
+    if(status != STATUS_OK)
+    {
+        fprintf(stderr, "Couldn't set capture filter on %s: %s\n",
+            info.name.c_str(), m_ifaceManager.last_error().c_str());
+    }
+    return status;
+}
+
+Status_t Data::StartTransmit(size_t idx)
+{
+    const pcap_iface_mgr::InterfaceInfo info = InterfaceAt(idx);
+    pcap_iface_mgr::InterfaceSession* session = SessionAt(idx);
+    InterfaceUiState* state = StateAt(idx);
+    if((session == NULL) || (state == NULL) || info.name.empty())
+    {
+        return STATUS_ERROR;
+    }
+    if(!session->is_open())
+    {
+        return STATUS_ERROR;
+    }
+    if(session->transmit_active())
+    {
+        fprintf(stderr, "Transmitter on %s is already active\n",
+            info.name.c_str());
+        return STATUS_ERROR;
+    }
+
+    uint32_t threads = 0;
+    {
+        std::lock_guard<std::mutex> lock(state->txMutex);
+        if(state->txPacket.name == "undefined")
+        {
+            return STATUS_ERROR;
+        }
+
+        const uint32_t overheadB = state->txPacket.def.GetPktOverhead();
+        if(state->txPacket.def.pktLenB <= overheadB)
+        {
+            fprintf(stderr, "Invalid transmit packet length on %s\n",
+                info.name.c_str());
+            return STATUS_ERROR;
+        }
+        state->txPacket.def.payloadLen = state->txPacket.def.pktLenB - overheadB;
+
+        threads = MAX(1u, MIN(state->txPacket.noThreads, MaxTxThreads()));
+        state->txPacket.noThreads = threads;
+    }
+
+    const Status_t status = FromLibStatus(m_ifaceManager.start_transmit(
+        info.name, threads, transmitProvider, state));
+    if(status != STATUS_OK)
+    {
+        fprintf(stderr, "Failed to start transmitter on %s: %s\n",
+            info.name.c_str(), m_ifaceManager.last_error().c_str());
+    }
+    return status;
+}
+
+void Data::StopTransmit(size_t idx)
+{
+    const pcap_iface_mgr::InterfaceInfo info = InterfaceAt(idx);
+    if(!info.name.empty())
+    {
+        m_ifaceManager.stop_transmit(info.name);
+    }
+}
+
+PktDef Data::TxPacket(size_t idx) const
+{
+    const InterfaceUiState* state = StateAt(idx);
+    if(state == NULL)
+    {
+        return PktDef();
+    }
+
+    std::lock_guard<std::mutex> lock(state->txMutex);
+    return state->txPacket;
+}
+
+void Data::SetTxPacket(size_t idx, const PktDef& txPacket)
+{
+    InterfaceUiState* state = StateAt(idx);
+    const pcap_iface_mgr::InterfaceInfo info = InterfaceAt(idx);
+    if((state == NULL) || info.name.empty())
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(state->txMutex);
+    state->txPacket = txPacket;
+    if(state->txPacket.def.ethHdr.srcMac.IsZero())
+    {
+        state->txPacket.def.ethHdr.srcMac = MACAddress(info.mac.bytes);
+    }
+    if(state->txPacket.def.ipHdr.srcAddress.ToUint32() == 0)
+    {
+        state->txPacket.def.ipHdr.srcAddress = IPv4Address(
+            info.ipv4.bytes[0], info.ipv4.bytes[1],
+            info.ipv4.bytes[2], info.ipv4.bytes[3]);
+    }
+}
+
+pcap_iface_mgr::PacketStats& Data::RxStats(size_t idx)
+{
+    InterfaceUiState* state = StateAt(idx);
+    return (state != NULL) ? state->rxStats : g_emptyStats;
+}
+
+uint64_t Data::UnsupportedPkts(size_t idx) const
+{
+    const InterfaceUiState* state = StateAt(idx);
+    return (state != NULL) ? state->unsupportedPkts.load() : 0;
+}
+
+void Data::AddUnsupportedPkt(size_t idx)
+{
+    InterfaceUiState* state = StateAt(idx);
+    if(state != NULL)
+    {
+        state->unsupportedPkts.fetch_add(1);
+    }
+}
 
 bool Data::IsMACMe(MACAddress mac)
 {
-    return Ports.IsMACMe(mac);
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    for(const auto& info : m_ifaceInfos)
+    {
+        if(MACAddress(info.mac.bytes) == mac)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Data::IsIPv4Me(IPv4Address ipv4)
 {
-    return Ports.IsIPv4Me(ipv4);
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    for(const auto& info : m_ifaceInfos)
+    {
+        const IPv4Address ifAddr(info.ipv4.bytes[0], info.ipv4.bytes[1],
+            info.ipv4.bytes[2], info.ipv4.bytes[3]);
+        if(ifAddr == ipv4)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint32_t Data::CapturingCount() const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    uint32_t count = 0;
+    for(const auto& info : m_ifaceInfos)
+    {
+        const pcap_iface_mgr::InterfaceSession* session =
+            m_ifaceManager.find(info.name);
+        if((session != NULL) && session->capture_active())
+        {
+            count++;
+        }
+    }
+    return count;
+}
+
+uint32_t Data::TransmittingCount() const
+{
+    std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+    uint32_t count = 0;
+    for(const auto& info : m_ifaceInfos)
+    {
+        const pcap_iface_mgr::InterfaceSession* session =
+            m_ifaceManager.find(info.name);
+        if((session != NULL) && session->transmit_active())
+        {
+            count++;
+        }
+    }
+    return count;
 }
 
 bool Data::IsRunning(void)
 {
-    return m_isRunning;
+    return m_isRunning.load();
 }
 
 void Data::StopThreads(void)
 {
-    Ports.CloseAll();
+    m_ifaceManager.close_all();
     m_isRunning = false;
 }
-
 
 void Data::UpdateStats()
 {
     if(!m_isPaused)
     {
         Streams.UpdateStats();
-        // Keep port bandwidth current even when no page is drawing the
-        // Stats table, and freeze it while capture is paused.
-        Ports.UpdateStats();
+
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_ifaceMutex);
+            for(auto& state : m_ifaceStates)
+            {
+                if(state != nullptr)
+                {
+                    state->rxStats.UpdateBandwidth(1000);
+                }
+            }
+        }
+
+        // The manager also updates this on its own 1000 ms timer; the explicit
+        // call keeps the table current on slow/quiet terminals.
+        m_ifaceManager.update_stats(1000);
     }
 }
 
 bool Data::IsPaused()
 {
-    return m_isPaused;
+    return m_isPaused.load();
 }
 
 void Data::Pause()
@@ -257,11 +701,13 @@ void Data::Pause()
 
         m_pauseStartUS = 0;
         m_isPaused = false;
+        m_ifaceManager.start_stats_updates(1000, 1000);
     }
     else
     {
         m_pauseStartUS = nowUS;
         m_isPaused = true;
+        m_ifaceManager.stop_stats_updates();
     }
 }
 

@@ -29,7 +29,6 @@ SOFTWARE.
 #include "draw_common.h"
 #include "page_pkts.h"
 #include "data.h"
-#include "port.h"
 #include <cstdio>
 
 #define PAGE_PKTS_COL_LIST_START (COL_S + COL_S_WIDTH + COL_GAP)

@@ -75,7 +75,7 @@ class PktStats
     void UpdateBandwidth(uint32_t windowMS);
 
     // Copies the oversize count maintained by the shared library into this
-    // application-facing view. Called by PortList::UpdateStats().
+    // application-facing view. Called by Data::UpdateStats().
     void SetOversizePkts(uint64_t count);
 
     uint64_t GetLastUpdateTimeMS(void) const

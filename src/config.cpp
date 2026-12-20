@@ -30,7 +30,6 @@ SOFTWARE.
 #include "tinyxml2.h"
 #include "pkt_defs.h"
 #include "theme.h"
-#include "port.h"
 #include <stdio.h>
 #include <string.h>
 #include <string>

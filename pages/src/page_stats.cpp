@@ -28,8 +28,7 @@ SOFTWARE.
 
 #include "draw_common.h"
 #include "page_stats.h"
-#include "port.h"
-#include "port_list.h"
+#include <net/if.h>
 
 
 #define COL_IDX_ID 0
@@ -167,7 +166,7 @@ uint32_t PageStats::GetColumnCount(void)
 
 uint32_t PageStats::GetRowCount(void)
 {
-    return GetData().Ports.size();
+    return (uint32_t)GetData().InterfaceCount();
 }
 
 
@@ -180,14 +179,20 @@ uint32_t PageStats::GetRowsPerEntry(void)
 std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
     std::string str = "";
-    if(entryIdx >= GetData().Ports.size())
+    if(entryIdx >= GetData().InterfaceCount())
     {
         return str;
     }
-    PortPCAP *pEntry = GetData().Ports.at(entryIdx);
-    if(pEntry != NULL)
+
+    const pcap_iface_mgr::InterfaceInfo info = GetData().InterfaceAt(entryIdx);
+    const pcap_iface_mgr::InterfaceSession* pSession =
+        GetData().SessionAt(entryIdx);
+    if((pSession != NULL) && !info.name.empty())
     {
         char tmpStr[32];
+        const pcap_iface_mgr::PacketStats& sessionStats = pSession->stats();
+        const pcap_iface_mgr::PacketStats& rxStats = GetData().RxStats(entryIdx);
+
         if(line == 0)
         {
             switch(col)
@@ -197,7 +202,7 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
                 break;
 
                 case COL_IDX_NAME:
-                str = std::string(pEntry->ifName);
+                str = info.name;
                 break;
 
                 case COL_IDX_DIR:
@@ -206,28 +211,30 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
 
                 case COL_IDX_BYTES:
                 Base10ToSIStr(GetData().IsWireStats() ?
-                    pEntry->RxStats.TotalWireBytes() :
-                    pEntry->RxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+                    rxStats.total_rx_wire_bytes() :
+                    rxStats.total_rx_bytes(), tmpStr, sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
                 case COL_IDX_PKTS:
-                Base10ToSIStr(pEntry->RxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(rxStats.total_rx_packets(), tmpStr, sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
                 case COL_IDX_BW:
-                Base10ToSIStr(pEntry->RxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(rxStats.rx_bits_per_second(), tmpStr, sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
                 case COL_IDX_RX_OVERSIZE:
-                Base10ToSIStr(pEntry->RxStats.OversizePkts(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(sessionStats.rx_oversize_packets(), tmpStr,
+                    sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
                 case COL_IDX_RX_UNSUPPORTED:
-                Base10ToSIStr(pEntry->RxStats.UnsupportedPkts(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(GetData().UnsupportedPkts(entryIdx), tmpStr,
+                    sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
@@ -251,18 +258,20 @@ std::string PageStats::GetCellStringData(uint32_t entryIdx, uint32_t line, uint3
 
                 case COL_IDX_BYTES:
                 Base10ToSIStr(GetData().IsWireStats() ?
-                    pEntry->TxStats.TotalWireBytes() :
-                    pEntry->TxStats.TotalDataBytes(), tmpStr, sizeof(tmpStr));
+                    sessionStats.total_tx_wire_bytes() :
+                    sessionStats.total_tx_bytes(), tmpStr, sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
                 case COL_IDX_PKTS:
-                Base10ToSIStr(pEntry->TxStats.TotalPkts(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(sessionStats.total_tx_packets(), tmpStr,
+                    sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
                 case COL_IDX_BW:
-                Base10ToSIStr(pEntry->TxStats.WireBandwidth(), tmpStr, sizeof(tmpStr));
+                Base10ToSIStr(sessionStats.tx_bits_per_second(), tmpStr,
+                    sizeof(tmpStr));
                 str = std::string(tmpStr);
                 break;
 
@@ -290,13 +299,14 @@ uint32_t PageStats::GetHeaderCount(void)
 
 ThemeColor PageStats::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_t col)
 {
-    if(entryIdx >= GetData().Ports.size())
+    if(entryIdx >= GetData().InterfaceCount())
     {
         return THEME_COLOR_NORMAL_FG;
     }
-    const PortPCAP *pEntry = GetData().Ports.at(entryIdx);
+    const pcap_iface_mgr::InterfaceSession* pSession =
+        GetData().SessionAt(entryIdx);
 
-    if(pEntry != NULL)
+    if(pSession != NULL)
     {
         switch(col)
         {
@@ -314,11 +324,11 @@ ThemeColor PageStats::GetCellForeColor(uint32_t entryIdx, uint32_t line, uint32_
 
 void PageStats::DrawData()
 {
-    // Bandwidth is updated by Data::UpdateStats(); hold the list lock only
-    // so the table sees a stable interface list while it draws.
-    GetData().Ports.LockPortList();
+    // Bandwidth is updated by Data::UpdateStats(); hold the interface lock
+    // only so the table sees a stable interface list while it draws.
+    GetData().LockInterfaces();
     TableDef::DrawData(m_pWin);
-    GetData().Ports.UnlockPortList();
+    GetData().UnlockInterfaces();
 }
 
 
@@ -332,32 +342,32 @@ bool PageStats::OnKeyPress(int ch)
     switch(ch)
     {
         case KEY_HOME:
-        GetData().Ports.Home();
+        GetData().Home();
         return true;
         break;
 
         case KEY_END:
-        GetData().Ports.End();
+        GetData().End();
         return true;
         break;
 
         case KEY_PPAGE:
-        GetData().Ports.PageUp();
+        GetData().PageUp();
         return true;
         break;
 
         case KEY_NPAGE:
-        GetData().Ports.PageDown();
+        GetData().PageDown();
         return true;
         break;
 
         case KEY_UP:
-        GetData().Ports.LineUp();
+        GetData().LineUp();
         return true;
         break;
 
         case KEY_DOWN:
-        GetData().Ports.LineDown();
+        GetData().LineDown();
         return true;
         break;
 
@@ -383,7 +393,7 @@ bool PageStats::OnKeyPress(int ch)
 
 int32_t PageStats::GetSelectedIdx(void)
 {
-    return (int32_t) GetData().Ports.SelectedIdx();
+    return (int32_t) GetData().SelectedIdx();
 }
 
 
@@ -394,7 +404,7 @@ bool PageStats::OnMouseEvent(MEVENT event)
         int32_t idx = GetEntryByRow((uint32_t)event.y);
         if(idx >= 0)
         {
-            GetData().Ports.SetSelectedIdx((uint32_t)idx);
+            GetData().SetSelectedIdx((uint32_t)idx);
             return true;
         }
     }

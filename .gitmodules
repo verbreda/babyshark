@@ -1,3 +1,6 @@
 [submodule "googletest-src"]
 	path = googletest-src
 	url = https://github.com/google/googletest.git
+[submodule "third_party/pcap_iface_mgr"]
+	path = third_party/pcap_iface_mgr
+	url = https://github.com/verbreda/pcap_iface_mgr.git

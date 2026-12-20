@@ -65,15 +65,15 @@ endif()
 # "PRIVATE" is not valid for include_directories(); it used to be added as a
 # literal, non-existent include directory on every compile command.
 include_directories(src pages/src parsers/src
-                    ${CMAKE_CURRENT_SOURCE_DIR}/../pcap_iface_mgr/include)
+                    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/pcap_iface_mgr/include)
 add_subdirectory(pages)
 add_subdirectory(parsers)
 
-# Shared pcap/interface library. It lives next to this checkout; build its
-# tests only when building it standalone.
+# Shared pcap/interface library, vendored as the third_party/pcap_iface_mgr
+# submodule. Build its tests only when building it standalone.
 set(PCAP_IFACE_MGR_BUILD_TESTS OFF CACHE BOOL
     "Build pcap_iface_mgr tests" FORCE)
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../pcap_iface_mgr
+add_subdirectory(third_party/pcap_iface_mgr
                  ${CMAKE_CURRENT_BINARY_DIR}/pcap_iface_mgr)
 
 add_library(commonlib STATIC ${CPP_SOURCES_NO_MAIN})

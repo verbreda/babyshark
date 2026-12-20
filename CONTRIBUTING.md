@@ -17,6 +17,9 @@ Prerequisites and full instructions are in the [README](README.md) and the
 [wiki](https://github.com/verbreda/babyshark/wiki/Building-and-Testing).
 
 ```bash
+# Initialize the googletest-src and third_party/pcap_iface_mgr submodules
+git submodule update --init --recursive
+
 # Debug build
 cmake -S . -B build/debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/debug --parallel

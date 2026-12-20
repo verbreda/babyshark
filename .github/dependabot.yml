@@ -2,7 +2,7 @@
 # assistance (OpenCode / Big Pickle) and reviewed by the maintainer.
 # Licensed under the MIT License; see LICENSE and AI_USAGE.md.
 #
-# Keep the GitHub Actions used by CI and the googletest submodule current.
+# Keep the GitHub Actions used by CI and the vendored submodules current.
 # Dependabot opens a pull request, so the CI pipeline validates every update.
 
 version: 2

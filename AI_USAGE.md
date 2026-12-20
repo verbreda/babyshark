@@ -1,7 +1,7 @@
 # AI-assisted development record
 
 Date of disclosure: 2026-11-29
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 ## Tools used
 
@@ -68,6 +68,10 @@ AI was used for both analysis and implementation:
 18. Added contributor and security documentation (`CONTRIBUTING.md`,
     `SECURITY.md`, `CODEOWNERS`), plus GitHub issue forms and a
     pull-request template.
+19. Vendored `pcap_iface_mgr` as the `third_party/pcap_iface_mgr` git
+    submodule (pinned to v0.1.0) and switched CMake to build it from there
+    instead of a sibling checkout outside the repository. README, INSTALL and
+    CONTRIBUTING document the submodule initialization step.
 
 ## Files touched by AI
 

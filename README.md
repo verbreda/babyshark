@@ -50,6 +50,14 @@ The following prerequisites must be installed:
 * xxd
 * dpkg-dev and file (for the Debian package)
 
+The `pcap_iface_mgr` library is vendored as the `third_party/pcap_iface_mgr`
+git submodule. Clone with `git clone --recurse-submodules`, or initialize it in
+an existing checkout with:
+
+```bash
+git submodule update --init --recursive
+```
+
 Run the `build_all.sh` script to build both the Debug and Release versions as
 well as the `.deb` installer. The package is written to `build/release` with a
 name like `babyshark_<version>_<arch>.deb`.
@@ -105,7 +113,7 @@ The following additional prerequisites are required for the unit-test build:
   GoogleTest installation. CMake prefers the vendored copy and falls back to
   `find_package(GTest)`.
 
-From the root of the cloned directory, initialize the submodule:
+From the root of the cloned directory, initialize the submodules:
 
 ```bash
 git submodule update --init --recursive
@@ -135,8 +143,8 @@ the pcap directory:
 ## Continuous integration and delivery
 
 `.github/workflows/ci.yml` runs on every push and pull request. It initializes
-the `googletest-src` submodule, installs the build dependencies, and runs
-these jobs:
+the submodules (`googletest-src` and `third_party/pcap_iface_mgr`), installs
+the build dependencies, and runs these jobs:
 
 * **Build (Debug and Release)** with warnings treated as errors. The Release
   job also builds the Debian package and keeps it as an artifact.

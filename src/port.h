@@ -30,17 +30,19 @@ SOFTWARE.
 #define PORT_H
 
 #include "common.h"
-#include <pcap.h>
 #include <net/if.h>
 #include "mac_address.h"
 #include "ipv4_address.h"
+#include <atomic>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
-#include <vector>
 #include "pkt_parser.h"
 #include "pkt_defs.h"
-#include <atomic>
 #include <pktstats.h>
+
+#include "pcap_iface_mgr/interface_session.hpp"
 
 // Transmit threads are bounded by the CPU capacity of the machine this
 // binary is running on (hardware_concurrency() can return 0 on some systems).
@@ -59,52 +61,27 @@ class PortPCAP;
 typedef void(*fPCAPRecvCallback)(PortPCAP *, void *pRef, const uint8_t *, uint32_t, struct timeval ts);
 typedef void(*fPCAPTransmitCallback)(PortPCAP *, void *pRef, const uint8_t *, uint32_t);
 
+// BabyShark-facing port object. pcap lifecycle, capture threads, transmit
+// threads, filters and offload handling are delegated to pcap_iface_mgr; this
+// class keeps the application's packet definition, callbacks and stats view.
 class PortPCAP
 {
-    // Guards the transmit definition and its sequence number. Transmit
-    // threads hold it across frame construction and pcap_inject() so packets
-    // leave in sequence-number order. Reception never takes it, so building a
-    // frame cannot block RX.
+    std::unique_ptr<pcap_iface_mgr::InterfaceSession> m_session;
+
+    // Guards the transmit definition and its sequence number. All transmit
+    // workers hold this across frame construction and injection so packets
+    // leave in sequence-number order. RX never takes it.
     std::mutex m_txDefMutex;
-
-    // Guards m_pcap and all associated libpcap/filter state. RX and TX take
-    // this only around pcap_next_ex()/pcap_inject() and filter updates.
-    std::mutex m_pcapMutex;
-
-    pcap_t* m_pcap;
-    struct bpf_program m_pcapFilter;
-    bpf_u_int32 m_pcapMask;
-    bpf_u_int32 m_pcapNet;
-
-    char m_filterStr[256];
-
-    char m_pcap_errbuf[PCAP_ERRBUF_SIZE];
     PktDef m_txPktDef;
 
-    // Serializes capture-thread start/stop. Kept separate from the pcap and
-    // TX-definition mutexes because joining must not block a thread that
-    // holds either of them.
-    std::mutex m_captureMutex;
-    std::thread m_captureThreadRef;
+    std::string m_filterStr;
 
-    // Serializes transmit-thread start/stop and guards m_noTxThreads and
-    // m_transmitThreadRef. Separate from the pcap and TX-definition mutexes
-    // for the same reason: a join must not wait on a thread that holds them.
-    std::mutex m_txMutex;
-    uint32_t m_noTxThreads;
-    // Sized at runtime to the actual number of transmit threads started.
-    std::vector<std::thread> m_transmitThreadRef;
-
-    // Set when PortOpen() disabled GRO/LRO so PortClose() can restore the
-    // host interface settings. Guarded by m_pcapMutex.
-    bool m_groOffloadWasDisabled;
-    bool m_lroOffloadWasDisabled;
-
-    void DisableRxOffloads();
-    void RestoreRxOffloads();
-
-    void captureThread();
-    void transmitThread();
+    static void CaptureCallback(pcap_iface_mgr::InterfaceSession& session,
+        const pcap_iface_mgr::CapturedPacket& packet,
+        void* user);
+    static bool TransmitProvider(pcap_iface_mgr::InterfaceSession& session,
+        pcap_iface_mgr::TransmitFrame& frame,
+        void* user);
 
     public:
     uint32_t id;
@@ -121,9 +98,6 @@ class PortPCAP
     PktStats RxStats;
     PktStats TxStats;
 
-
-    public:
-
     PortPCAP(uint32_t _id, const char * _name, MACAddress _mac, IPv4Address _ip);
 
     void SetRxCallback(fPCAPRecvCallback rxCallback, void * pRef);
@@ -138,18 +112,24 @@ class PortPCAP
         return m_txPktDef;
     }
     void SetTxPacket(const PktDef &txPktDef);
+
+    // Updates the address metadata held by both this object and the shared
+    // library session (used when interfaces are re-queried).
+    void UpdateAddresses(MACAddress mac, IPv4Address ip);
+
     Status_t PortOpen();
     Status_t PortClose();
-    uint32_t PortRecvRawPacket(uint8_t *pBuffer, struct timeval *pTS);
     void StartCapture();
     void StopCapture();
     Status_t StartTransmit();
     void StopTransmit();
-
     Status_t SetCaptureFilter(const char * filter);
+
+    // Advances app-facing bandwidth decay and copies library-maintained
+    // oversize counts into RxStats.
+    void UpdateStats();
 };
 
 Status_t GetMacAddress(const char * ifName, MACAddress &mac);
-
 
 #endif

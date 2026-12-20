@@ -27,9 +27,25 @@ SOFTWARE.
 #include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <pcap.h>
 #include <cstring>
 #include <algorithm>
+
+#include "pcap_iface_mgr/interface_manager.hpp"
+
+namespace {
+
+MACAddress FromLibMac(const pcap_iface_mgr::MacAddress& mac)
+{
+    return MACAddress(mac.bytes);
+}
+
+IPv4Address FromLibIp(const pcap_iface_mgr::Ipv4Address& ip)
+{
+    IPv4Address out(ip.bytes[0], ip.bytes[1], ip.bytes[2], ip.bytes[3]);
+    return out;
+}
+
+} // namespace
 
 
 PortList::PortList()
@@ -53,11 +69,11 @@ void PortList::UpdateStats(void)
 
     // Update every port, open or closed. UpdateBandwidth() advances the
     // time bins, so an idle or closed port decays to zero instead of
-    // leaving its last non-zero rate on screen.
+    // leaving its last non-zero rate on screen. PortPCAP also copies the
+    // library's oversize counter into the app-facing RX stats view.
     for(auto it = Base::begin(); it != Base::end(); it++)
     {
-        (*it)->RxStats.UpdateBandwidth(1000);
-        (*it)->TxStats.UpdateBandwidth(1000);
+        (*it)->UpdateStats();
     }
 }
 
@@ -65,19 +81,13 @@ Status_t PortList::QueryInterfaces()
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
-    char pcap_errbuf[PCAP_ERRBUF_SIZE];
-    pcap_errbuf[0] = '\0';
-
-    pcap_if_t *alldevsp = NULL;       /* list of interfaces */
-
     // Query first so a failure leaves the previous interface list intact.
-    if (pcap_findalldevs (&alldevsp, pcap_errbuf) < 0)
+    std::string queryError;
+    const std::vector<pcap_iface_mgr::InterfaceInfo> interfaces =
+        pcap_iface_mgr::discover_interfaces(&queryError);
+    if(!queryError.empty())
     {
-        m_lastQueryError = pcap_errbuf;
-        if(m_lastQueryError.empty())
-        {
-            m_lastQueryError = "pcap_findalldevs failed";
-        }
+        m_lastQueryError = queryError;
         return STATUS_ERROR;
     }
 
@@ -99,56 +109,27 @@ Status_t PortList::QueryInterfaces()
     m_selectedIdx = 0;
 
     uint32_t id = 0;
-    for(const pcap_if_t *pDev = alldevsp; pDev != NULL; pDev= pDev->next)
+    for(const pcap_iface_mgr::InterfaceInfo& info : interfaces)
     {
-        struct pcap_addr * pcapaddr = pDev->addresses;
-
-        MACAddress mac;
-        IPv4Address ip;
-
-        if(STATUS_OK != GetMacAddress(pDev->name, mac))
-        {
-            //printf("MAC address for device %s not found\r\n", pEntry->ifName);
-            //continue;
-        }
-
-        while(pcapaddr != NULL)
-        {
-            if(pcapaddr->addr->sa_family  == AF_PACKET)
-            {
-                //TODO? sockaddr *ifsaddr = (sockaddr*) pcapaddr->addr;
-            }
-            if(pcapaddr->addr->sa_family  == AF_INET)
-            {
-                sockaddr_in *ipsaddr = reinterpret_cast<sockaddr_in *>(pcapaddr->addr);
-                ip.FromUint32(htonl(ipsaddr->sin_addr.s_addr));
-                break;
-            }
-            else if(pcapaddr->addr->sa_family  == AF_INET6)
-            {
-                //TODO sockaddr_in6 *ip6saddr = (sockaddr_in6 *)pcapaddr->addr;
-            }
-            pcapaddr = pcapaddr->next;
-        }
+        const MACAddress mac = FromLibMac(info.mac);
+        const IPv4Address ip = FromLibIp(info.ipv4);
 
         PortPCAP *pEntry = NULL;
         auto it = std::find_if(previous.begin(), previous.end(),
-            [pDev](const PortPCAP *pOld) { return strcmp(pOld->ifName, pDev->name) == 0; });
+            [&info](const PortPCAP *pOld)
+            {
+                return strcmp(pOld->ifName, info.name.c_str()) == 0;
+            });
         if(it != previous.end())
         {
             pEntry = *it;
             previous.erase(it);
-        }
-
-        if(pEntry != NULL)
-        {
             pEntry->id = id;
-            pEntry->macAddress = mac;
-            pEntry->ipAddress = ip;
+            pEntry->UpdateAddresses(mac, ip);
         }
         else
         {
-            pEntry = new PortPCAP(id, pDev->name, mac, ip);
+            pEntry = new PortPCAP(id, info.name.c_str(), mac, ip);
         }
 
         Base::push_back(pEntry);
@@ -159,8 +140,6 @@ Status_t PortList::QueryInterfaces()
     {
         delete *it;
     }
-
-    pcap_freealldevs(alldevsp);
 
     return STATUS_OK;
 }

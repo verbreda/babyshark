@@ -30,56 +30,38 @@ SOFTWARE.
 #define PKT_STATS_H
 
 #include "common.h"
-#include <mutex>
 #include <cstddef>
+#include <mutex>
 
+#include "pcap_iface_mgr/packet_stats.hpp"
+
+// Retained for callers that compute expected wire lengths directly.
 #define STATS_FINE_BIN_MS 1u
-#define STATS_FINE_BIN_CNT 1024u // ~1.024 s at 1 ms resolution
+#define STATS_FINE_BIN_CNT 1024u
 #define STATS_COARSE_BIN_MS 10u
-#define STATS_COARSE_BIN_CNT 1024u // ~10.24 s at 10 ms resolution
+#define STATS_COARSE_BIN_CNT 1024u
 #define STATS_FINE_WINDOW_MS \
     ((uint64_t)STATS_FINE_BIN_MS * STATS_FINE_BIN_CNT)
-// Ethernet preamble (8), FCS (4) and inter-frame gap (12). VLAN/R-tag bytes
-// are already part of the captured frame length.
 #define STATS_WIRE_OVERHEAD_B (8u + 4u + 12u)
 
 inline uint32_t StatsWireLenFromFrameB(uint32_t frameLenB)
 {
-    return frameLenB + STATS_WIRE_OVERHEAD_B;
+    return pcap_iface_mgr::PacketStats::WireBytesFromFrame(frameLenB);
 }
 
+// BabyShark-compatible view over the shared library's PacketStats.
+//
+// The library owns the wire-byte rings and rate calculation. This wrapper
+// keeps the application-specific "unsupported packet" counter and the legacy
+// method names used by the pages and stream list. A single PktStats instance
+// represents one direction; RX and TX are tracked by separate instances.
 class PktStats
 {
     mutable std::mutex m_mutex;
-
-    uint64_t m_fineSumsWireB[STATS_FINE_BIN_CNT];
-    uint64_t m_coarseSumsWireB[STATS_COARSE_BIN_CNT];
-    uint64_t m_lastFineBinNumber;
-    uint64_t m_lastCoarseBinNumber;
-    uint32_t m_lastFineBinIdx;
-    uint32_t m_lastCoarseBinIdx;
-    uint64_t m_lastUpdateTimeMS;
-    uint64_t m_lastRxTimeUS;
-    uint64_t m_ageUS;
-    uint64_t m_totalDataBytes;
-    uint64_t m_totalWireBytes;
-    uint64_t m_totalPkts;
-    uint64_t m_bpsWireLast;
-    uint64_t m_bpsWirePeak;
-    uint64_t m_oversizePkts;
-    uint64_t m_unsupportedPkts;
-
-    void updateTime(uint64_t currentTimeUS);
-
-    struct WireRing
-    {
-        const uint64_t *pSums;
-        uint32_t binMS;
-        uint32_t binCnt;
-        uint32_t lastIdx;
-    };
-
-    WireRing SelectWireRing(uint64_t windowMS) const;
+    pcap_iface_mgr::PacketStats m_stats;
+    uint64_t m_oversizePkts = 0;
+    uint64_t m_unsupportedPkts = 0;
+    uint64_t m_lastUpdateMS = 0;
 
     public:
 
@@ -92,30 +74,31 @@ class PktStats
     void ClearStats();
     void UpdateBandwidth(uint32_t windowMS);
 
+    // Copies the oversize count maintained by the shared library into this
+    // application-facing view. Called by PortList::UpdateStats().
+    void SetOversizePkts(uint64_t count);
+
     uint64_t GetLastUpdateTimeMS(void) const
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        return m_lastUpdateTimeMS;
+        return m_lastUpdateMS;
     }
 
     uint64_t TotalDataBytes() const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_totalDataBytes;
+        return m_stats.total_rx_bytes();
     }
 
     void GetWireMbps(double *pArrMbps, uint32_t cnt, uint64_t windowMS) const;
 
     uint64_t TotalWireBytes() const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_totalWireBytes;
+        return m_stats.total_rx_wire_bytes();
     }
 
     uint64_t TotalPkts() const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_totalPkts;
+        return m_stats.total_rx_packets();
     }
 
     uint64_t OversizePkts() const
@@ -132,20 +115,17 @@ class PktStats
 
     uint64_t AgeMS() const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_ageUS/1000;
+        return m_stats.age_ms();
     }
 
     uint64_t PeakWireBandwidth(void) const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_bpsWirePeak;
+        return m_stats.peak_rx_bits_per_second();
     }
 
     uint64_t WireBandwidth(void) const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_bpsWireLast;
+        return m_stats.rx_bits_per_second();
     }
 };
 

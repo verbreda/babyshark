@@ -33,7 +33,7 @@ SOFTWARE.
 #include <cstddef>
 #include <mutex>
 
-#include "pcap_iface_mgr/packet_stats.hpp"
+#include "packet_stats.hpp"
 
 // Retained for callers that compute expected wire lengths directly.
 #define STATS_FINE_BIN_MS 1u

@@ -40,7 +40,7 @@ SOFTWARE.
 #include "igmpdata.h"
 #include "config.h"
 
-#include "pcap_iface_mgr/interface_manager.hpp"
+#include "interface_manager.hpp"
 
 #include <atomic>
 #include <cstdint>

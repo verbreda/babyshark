@@ -45,14 +45,16 @@ Static analysis: `./scripts/run_cppcheck.sh`.
 - Prefer `const` correctness and fixed-size types from `<cstdint>`.
 - Parser changes belong in `parsers/src/` with tests in `parsers/tests/`.
 
-## Commits and merge requests
+## Commits and pull requests
 
 - Write an imperative summary line, optionally prefixed by area
   (`parsers: reject truncated IPv6 headers`).
-- Reference issues with `Closes #N` in the merge request description.
+- Reference issues with `Closes #N` in the pull request description.
 - Keep changes focused; split unrelated work.
 - AI-assisted changes must be disclosed in the commit summary with
   `(AI-assisted)` and recorded in `AI_USAGE.md`.
+- Keep user-facing documentation current: `README.md`, `INSTALL`, `help.txt`,
+  and the [wiki](https://github.com/verbreda/babyshark/wiki).
 
 ## License
 

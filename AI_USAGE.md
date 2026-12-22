@@ -1,7 +1,7 @@
 # AI-assisted development record
 
 Date of disclosure: 2026-11-29
-Last updated: 2026-12-20
+Last updated: 2026-12-22
 
 ## Tools used
 
@@ -72,6 +72,16 @@ AI was used for both analysis and implementation:
     submodule (pinned to v0.1.0) and switched CMake to build it from there
     instead of a sibling checkout outside the repository. README, INSTALL and
     CONTRIBUTING document the submodule initialization step.
+20. Restored the previous `SIGTERM`/`SIGHUP`/`SIGINT` dispositions on clean
+    shutdown, marked the self-pipe descriptors close-on-exec, drained stale
+    signal bytes before installing handlers, and rolled back partial installs
+    (consistency with `babysharkxml`).
+21. Added `workflow_dispatch` to `.github/workflows/ci.yml` so the test and
+    packaging pipeline can be started manually from GitHub Actions.
+22. Refreshed the repository and wiki documentation for the `pcap_iface_mgr`
+    architecture, current CMake/libpcap minimums, both git submodules, manual
+    CI runs, signal-handler restoration, and Ctrl+arrow scrolling in the help
+    view.
 
 ## Files touched by AI
 
@@ -89,7 +99,12 @@ scripts under `scripts/`, and the CI workflows under `.github/workflows/`:
   `scripts/gen_deb_preinst.sh`, `scripts/run_cppcheck.sh` and
   `scripts/postinst`.
 
-`help.txt` was also edited by AI (two keystroke/documentation corrections), but
+The separate GitHub wiki (Home, Installation, Usage, Views and Keys,
+Configuration, Packet Generation, Supported Protocols, Building and Testing,
+CI and Releases, Architecture, Troubleshooting) was also refreshed by AI in the
+same documentation pass.
+
+`help.txt` was also edited by AI (keystroke and documentation corrections), but
 it is rendered verbatim in the application's help screen, so no inline comment
 was added there; its AI involvement is recorded here instead.
 

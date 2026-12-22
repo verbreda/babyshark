@@ -3,19 +3,22 @@
 [![CI](https://github.com/verbreda/babyshark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/verbreda/babyshark/actions/workflows/ci.yml)
 
 BabyShark is a text-based GUI network monitoring and debug tool. It is designed
-to be used on embedded linux systems where a display manager is not supported
+to be used on embedded Linux systems where a display manager is not supported
 or X11 forwarding is too much of a pain or insecure. It fills the gap between
-a full featured WireShark and an overly complicated command line tool like TShark
-or TCPDump.
+a full featured Wireshark and an overly complicated command line tool like tshark
+or tcpdump.
 
-The primary goal of BabyShark is to monitor specific packet "streams" (same source, destination MAC, IP, and UDP port, VLAN, and PCP value).
+The primary goal of BabyShark is to monitor specific packet "streams" (same
+interface, source and destination MAC, IP address, transport protocol and port,
+VLAN, and PCP value).
 
 BabyShark supports the following features:
 
 * VLAN-tagged Ethernet frame monitoring
 * IPv4 and IPv6 monitoring (narrow columns abbreviate long IPv6 addresses)
+* TCP/UDP, ICMP/ICMPv6, IGMP, PTP, and LLDP decoding
 * Raw packet hex view
-* ARP monitoring
+* ARP, IGMP, and ICMP detail pages
 * Supports both wired and wireless (WiFi) Ethernet
 * Supports bluetooth monitoring
 * Test packet generation / transmittal
@@ -42,12 +45,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build and test guidance, and
 
 The following prerequisites must be installed:
 
-* cmake (>= 3.13)
+* cmake (>= 3.16)
 * g++ (C++17 support)
 * libc6-dev
-* libpcap-dev (>= 1.0)
+* libpcap-dev (>= 1.5)
 * libncurses-dev (>= 6.0)
 * xxd
+* binutils (`objdump`)
 * dpkg-dev and file (for the Debian package)
 
 The `pcap_iface_mgr` library is vendored as the `third_party/pcap_iface_mgr`
@@ -142,9 +146,10 @@ the pcap directory:
 
 ## Continuous integration and delivery
 
-`.github/workflows/ci.yml` runs on every push and pull request. It initializes
-the submodules (`googletest-src` and `third_party/pcap_iface_mgr`), installs
-the build dependencies, and runs these jobs:
+`.github/workflows/ci.yml` runs on every push, pull request, or manual
+workflow dispatch. It initializes the submodules (`googletest-src` and
+`third_party/pcap_iface_mgr`), installs the build dependencies, and runs these
+jobs:
 
 * **Build (Debug and Release)** with warnings treated as errors. The Release
   job also builds the Debian package and keeps it as an artifact.
@@ -160,14 +165,11 @@ Pushing a tag such as `v3.1.0` runs `.github/workflows/release.yml`, which
 repeats the parser tests, builds the Release binary and Debian package, and
 attaches the package to a GitHub Release.
 
-
-Since this program requires root (sudo) access to open raw sockets, gdb needs to 
+Since this program requires root (sudo) access to open raw sockets, gdb needs to
 be run as root when debugging. One way to enable this without entering a password
 every time is to enable it with visudo. Run `sudo visudo` and add the following
 line:
 
 ```bash
-
 <username> ALL=(root) NOPASSWD:/usr/bin/gdb
-
 ```

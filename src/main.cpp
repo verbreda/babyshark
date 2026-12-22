@@ -133,10 +133,6 @@ int main(int argc, char *argv[])
     guiThread.join();
 
     int terminationSignal = TerminationSignal();
-    if(terminationSignal != 0)
-    {
-        return 128 + terminationSignal;
-    }
-
-    return 0;
+    ShutdownTerminationSignalHandlers();
+    return terminationSignal == 0 ? 0 : 128 + terminationSignal;
 }

@@ -53,6 +53,10 @@ SOFTWARE.
 // shutdown from its normal loop.
 static int g_signalPipe[2] = {-1, -1};
 static volatile sig_atomic_t g_terminationSignal = 0;
+static const int g_handledSignals[] = {SIGTERM, SIGHUP, SIGINT};
+static struct sigaction g_previousSignalActions[
+    sizeof(g_handledSignals) / sizeof(g_handledSignals[0])];
+static size_t g_installedSignalCount = 0;
 
 static void OnTerminationSignal(int sig)
 {
@@ -72,22 +76,30 @@ static void OnTerminationSignal(int sig)
 
 bool InstallTerminationSignalHandlers()
 {
-    if(g_signalPipe[0] >= 0)
+    const size_t signalCount =
+        sizeof(g_handledSignals) / sizeof(g_handledSignals[0]);
+    if(g_installedSignalCount == signalCount)
     {
         return true;
     }
 
-    if(pipe(g_signalPipe) != 0)
+    if(g_signalPipe[0] < 0 && pipe(g_signalPipe) != 0)
     {
         return false;
     }
 
     for(int i = 0; i < 2; i++)
     {
-        int flags = fcntl(g_signalPipe[i], F_GETFL, 0);
-        if(flags >= 0)
+        int statusFlags = fcntl(g_signalPipe[i], F_GETFL, 0);
+        int descriptorFlags = fcntl(g_signalPipe[i], F_GETFD, 0);
+        if(statusFlags < 0 || descriptorFlags < 0 ||
+            fcntl(g_signalPipe[i], F_SETFL, statusFlags | O_NONBLOCK) < 0 ||
+            fcntl(g_signalPipe[i], F_SETFD, descriptorFlags | FD_CLOEXEC) < 0)
         {
-            (void)fcntl(g_signalPipe[i], F_SETFL, flags | O_NONBLOCK);
+            close(g_signalPipe[0]);
+            close(g_signalPipe[1]);
+            g_signalPipe[0] = g_signalPipe[1] = -1;
+            return false;
         }
     }
 
@@ -97,11 +109,27 @@ bool InstallTerminationSignalHandlers()
     sigemptyset(&action.sa_mask);
     action.sa_flags = 0;
 
-    if((sigaction(SIGTERM, &action, NULL) != 0) ||
-        (sigaction(SIGHUP, &action, NULL) != 0) ||
-        (sigaction(SIGINT, &action, NULL) != 0))
+    g_terminationSignal = 0;
+    uint8_t staleByte = 0;
+    while(read(g_signalPipe[0], &staleByte, sizeof(staleByte)) > 0)
     {
-        return false;
+        // Drain stale signals before installing handlers.
+    }
+
+    for(size_t i = 0; i < signalCount; i++)
+    {
+        if(sigaction(g_handledSignals[i], &action,
+            &g_previousSignalActions[i]) != 0)
+        {
+            while(g_installedSignalCount > 0)
+            {
+                --g_installedSignalCount;
+                sigaction(g_handledSignals[g_installedSignalCount],
+                    &g_previousSignalActions[g_installedSignalCount], NULL);
+            }
+            return false;
+        }
+        ++g_installedSignalCount;
     }
 
     return true;
@@ -112,10 +140,9 @@ int ConsumeTerminationSignal()
     if(g_signalPipe[0] >= 0)
     {
         uint8_t byte = 0;
-        ssize_t bytesRead = read(g_signalPipe[0], &byte, sizeof(byte));
-        if(bytesRead > 0)
+        while(read(g_signalPipe[0], &byte, sizeof(byte)) > 0)
         {
-            return (int)byte;
+            // Drain the pipe; the sig_atomic_t stores the last signal.
         }
     }
 
@@ -125,6 +152,19 @@ int ConsumeTerminationSignal()
 int TerminationSignal()
 {
     return (int)g_terminationSignal;
+}
+
+void ShutdownTerminationSignalHandlers()
+{
+    while(g_installedSignalCount > 0)
+    {
+        --g_installedSignalCount;
+        sigaction(g_handledSignals[g_installedSignalCount],
+            &g_previousSignalActions[g_installedSignalCount], NULL);
+    }
+    // Keep the pipe descriptors open: a handler that was already running on
+    // another thread may still be writing to the pipe while dispositions are
+    // restored. The process reclaims them at exit.
 }
 
 WINDOW *NcursesSession::Begin()

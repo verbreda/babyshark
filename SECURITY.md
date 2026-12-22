@@ -24,6 +24,7 @@ days. Please allow time for a fix before public disclosure.
 
 Security-relevant areas include:
 
-- packet parsers and the capture path (`parsers/`, `src/port.cpp`)
+- packet parsers and the capture path (`parsers/`, `src/data.cpp`,
+  `third_party/pcap_iface_mgr`)
 - privilege handling (`cap_net_raw`, `cap_net_admin`, Debian maintainer scripts)
 - the build and packaging scripts (`CMakeLists.txt`, `scripts/`)

@@ -112,6 +112,10 @@ int ConsumeTerminationSignal();
 // Last termination signal seen (0 when none), for the process exit status.
 int TerminationSignal();
 
+// Restores the signal dispositions saved by InstallTerminationSignalHandlers().
+// Safe to call after the GUI thread has finished.
+void ShutdownTerminationSignalHandlers();
+
 
 class Pages
 {

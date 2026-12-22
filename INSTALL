@@ -1,6 +1,6 @@
-BabyShark uses CMake. To build both the Release and Debug executables as well
-as the Release installer (.deb package), run the build_all.sh script from the
-repository root.
+BabyShark uses CMake 3.16 or newer. To build both the Release and Debug
+executables as well as the Release installer (.deb package), run the
+build_all.sh script from the repository root.
 
 The pcap_iface_mgr dependency is included as a git submodule. If it is not
 already checked out, run `git submodule update --init --recursive` first.

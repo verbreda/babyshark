@@ -3,7 +3,7 @@ maintainer. Licensed under the MIT License; see LICENSE and AI_USAGE.md.
 
 BABYSHARK - OUTSTANDING IMPROVEMENTS / FIXES
 ============================================
-Status as of 2026-12-19. Items below were not yet implemented.
+Status as of 2026-12-22. Items below were not yet implemented.
 Items marked "(new)" were added after a full source review.
 
 GITHUB ISSUE TRACKER
@@ -321,6 +321,18 @@ COMPLETED
 - StartTransmit() rejects an undefined packet definition. (was MEDIUM #9)
   src/port.cpp:627-630 returns STATUS_ERROR instead of STATUS_OK when called
   before a packet definition is assigned.
+
+- Termination signal handlers are restored on clean exit. (consistency with
+  babysharkxml) pages/src/pages.cpp saves previous SIGTERM/SIGHUP/SIGINT
+  dispositions in InstallTerminationSignalHandlers(), sets FD_CLOEXEC on the
+  self-pipe, drains stale bytes, and rolls back partial installs;
+  ShutdownTerminationSignalHandlers() restores the saved dispositions after
+  guiThread.join() in src/main.cpp. The pipe descriptors stay open until exit
+  so a handler already running on another thread can still write to them.
+
+- CI supports manual runs. (consistency with babysharkxml)
+  .github/workflows/ci.yml adds workflow_dispatch alongside push and
+  pull_request.
 
 BY DESIGN (do not "fix")
 ------------------------

@@ -40,7 +40,7 @@ SOFTWARE.
 // Shared mode-bar geometry. A slot is one leading space plus a fixed-width
 // title field, so the draw code and mouse hitboxes use exactly the same area.
 #define MENU_BAR_START_COL 1
-#define MENU_BAR_TEXT_WIDTH 6
+#define MENU_BAR_TEXT_WIDTH 5
 #define MENU_BAR_SLOT_WIDTH (1 + MENU_BAR_TEXT_WIDTH)
 
 std::string MenuBarItemText(const std::string &title);

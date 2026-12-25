@@ -33,7 +33,7 @@ SOFTWARE.
 #include "mac_address.h"
 #include "ipv4_address.h"
 #include "streamlist.h"
-#include "loglist.h"
+#include "pktlist.h"
 #include "pktstats.h"
 #include "arpdata.h"
 #include "icmpdata.h"
@@ -221,7 +221,7 @@ class Data
     uint32_t TransmittingCount() const;
 
     StreamList Streams;
-    LogList Log;
+    PktList PktLog;
 
     ARPData ARP;
     ICMPData ICMP;

@@ -33,6 +33,16 @@ Raised from this file:
 
 COMPLETED
 ---------
+- Packet-log page renamed to List; new Log page shows diagnostics.
+  pages/src/page_log.* became pages/src/page_list.* (PageList, title "List"),
+  src/loglist.* became src/pktlist.* (PktList/PktEntry,
+  PKT_LIST_MAX_COUNT), and Data::Log became Data::PktLog. The new
+  PageLog (pages/src/page_log.*) renders LogStore records (Time,
+  Severity, Module, Message) from src/logstore.*, fed by std::cout/std::cerr
+  redirection and LogStderr() diagnostics in src/main.cpp, src/config.cpp
+  and src/data.cpp. Added MODE_LOG alongside MODE_LIST in pages/src/pages.h
+  and reduced the mode-bar slot to 12 x 6 + 1 columns so all 12 modes fit.
+
 - PortPCAP/PortList adapter files were removed. pcap lifecycle, interface
   discovery and statistics now go directly through
   pcap_iface_mgr::InterfaceManager/InterfaceSession from Data. File/line
@@ -57,7 +67,7 @@ COMPLETED
   CloseAll() and the callback setters do too. Recursive locking keeps the
   existing LockPortList()/DrawData() pattern working.
 
-- Fragments are visible on the Log page without entering Streams.
+- Fragments are visible on the List page without entering Streams.
   src/data.cpp:163-190 - frames are logged when Parse() succeeds or when
   PktParser::IsFragment() reports an IPv4/IPv6 fragment; stream, ARP and
   IGMP updates still require a complete, non-fragment parse.
@@ -65,13 +75,13 @@ COMPLETED
   IPV4Parser (ipv4_parser.h:101-120, ipv4_parser.cpp:194-224) reports
   MF/DF, offset and identification; IPV6Parser (ipv6_parser.h:56-102,
   ipv6_parser.cpp:60-130) decodes the Fragment header (next header, ID,
-  offset and M flag). Both appear in the Log page's decode view.
+  offset and M flag). Both appear in the List page's decode view.
 
 - UDP no longer drops truncated or first-fragment datagrams. (was #3)
   parsers/src/udp_parser.cpp:46-60 - a declared length larger than the
   captured IP payload is clamped instead of rejected, matching
   ipv4_parser.cpp. First fragments therefore decode their UDP ports and
-  stay Log-only because of the fragment guard above.
+  stay List-only because of the fragment guard above.
 
 - Per-stream history uses two wire-only rings instead of 10,000 ms bins.
   src/pktstats.h:36-72, src/pktstats.cpp:64-278 - the 1 ms data array was
@@ -96,7 +106,7 @@ COMPLETED
 - Hex-view row counts share one ceil-based helper. (was #6)
   pages/src/draw_common.h:86-91, pages/src/draw_common.cpp:44-47 - the new
   HexViewRowCount() rounds up by HEX_BYTES_PER_ROW. PageRaw (page_raw.cpp:178)
-  and PageLog (page_log.cpp:230) use it, so the final partial row is
+  and PageList (page_list.cpp:230) use it, so the final partial row is
   scrollable; PagePkts (page_pkts.cpp:446) takes the count from the length
   returned by Build() instead of the pre-build pktLenB.
 
@@ -242,7 +252,7 @@ COMPLETED
   PageProtos::DrawSubModeBar()/OnSubModeBarClicked()
   (pages/src/page_protos.cpp:52-97) draw the same 7-column slots and use
   half-open [col, col + slot) click ranges. The main bar stays within 80
-  columns (11 x 7 + 1) and the sub-bar no longer uses the extra <= bound.
+  columns (12 x 6 + 1) and the sub-bar no longer uses the extra <= bound.
 
 - Port bandwidth updates are page-independent. (was #1)
   src/data.cpp:222-230 now calls Ports.UpdateStats() from Data::UpdateStats()
@@ -334,6 +344,18 @@ COMPLETED
   .github/workflows/ci.yml adds workflow_dispatch alongside push and
   pull_request.
 
+- pcap setter results and activate warnings are checked and logged.
+  (was LOW #4 / GitHub #31)
+  third_party/pcap_iface_mgr/src/interface_session.cpp checks
+  pcap_set_snaplen(), pcap_set_promisc() and pcap_set_immediate_mode(),
+  reports setter and activation errors through last_error(), and emits
+  EventKind::CaptureWarning for positive pcap_activate() results or a
+  promiscuous-mode retry. InterfaceManager::set_event_callback() installs
+  callbacks on current and future sessions, and onInterfaceEvent() in
+  src/data.cpp routes capture errors, warnings and injection failures to
+  LogStore as ERROR/WARNING records for the Log page. README.md and
+  pcap_iface_mgr/README.md state the libpcap >= 1.5 minimum.
+
 BY DESIGN (do not "fix")
 ------------------------
 - TX sequence number may be reset/edited while transmitting.
@@ -363,29 +385,30 @@ BY DESIGN (do not "fix")
   Ethernet, so other DLTs (radiotap, Linux cooked, Bluetooth) are out of
   scope; validating against Ethernet before a live handle exists is intended.
 
+- Per-packet PktParser copies in PktList/StreamList are intentional.
+  src/data.cpp:171-190, src/pktlist.cpp:57, src/streamlist.cpp:92 deep-copy
+  the ~2 KB PktParser (headers plus lastPacket) into retained entries.
+  PktList is a fixed ring that overwrites the oldest slot when full, while
+  StreamList expires individual entries by age/timeout; shared ownership or
+  move-aware storage would couple lifetimes across those different eviction
+  rules. The copy keeps ownership local to each list. Revisit only if
+  high-rate captures show CPU/memory cost (GitHub #28).
+
 MEDIUM - ROBUSTNESS / UX
 ------------------------
 
-1. Per-packet PktParser copies remain. (GitHub #28) (new)
-   src/data.cpp:171-190, src/loglist.cpp:57, src/streamlist.cpp:92 - every
-   packet retained in the log or matched into a stream deep-copies the
-   ~2 KB PktParser (headers plus lastPacket). This is separate from the now-
-   split pcap locks; removing it needs shared packet buffers or move-aware
-   storage in LogList/StreamItem. Lower priority unless high-rate captures
-   show CPU cost.
-
-2. MaxTxThreads() counts logical CPUs only. (GitHub #29)
+1. MaxTxThreads() counts logical CPUs only. (GitHub #29)
     src/port.h:46-55 - hardware_concurrency() ignores cgroup quotas and CPU
     affinity, so containers can still oversubscribe. Consider a
     cgroup/affinity-aware limit.
 
-3. PagePTP is dead code. (GitHub #15)
+2. PagePTP is dead code. (GitHub #15)
     No MODE_PTP or construction/dispatch. pages/src/page_ptp.cpp:111-114
     returns GetRowCount()==0 and GetSelectedIdx() reads ARP data; DrawData()
     advertises "[C]lear data" while every handler is a no-op. Wire it into
     the Protos pages with real PTP data hooks, or remove it.
 
-4. IPv6 extension headers are not traversed. (GitHub #30) (new)
+3. IPv6 extension headers are not traversed. (GitHub #30) (new)
     parsers/src/ipv6_parser.cpp:60-130 and pkt_parser.cpp:119-157 - the
     base Next Header value is used directly. The Fragment header (44) is
     now decoded for metadata, but upper-layer headers behind it are not
@@ -393,18 +416,7 @@ MEDIUM - ROBUSTNESS / UX
     (60) are still treated as transport, so UDP/TCP/ICMPv6 is not decoded.
     Walk the chain; jumbograms are still rejected at ipv6_parser.cpp:55-58.
 
-LOW - BUILD, TESTS, PACKAGING, CLEANUP
--------------------------------------
-5. pcap setter results and activate warnings are ignored. (GitHub #31) (was #11)
-    src/port.cpp:293-308 - pcap_set_snaplen(), pcap_set_promisc() and
-    pcap_set_immediate_mode() return values are discarded, and a positive
-    pcap_activate() result (a PCAP_WARNING_*, e.g. promiscuous mode not
-    supported) is treated as plain success. Check the setters and surface
-    warnings through the interface page or a startup log. Note that
-    pcap_set_immediate_mode() needs libpcap >= 1.5 while README.md and the
-    CPack dependency still say >= 1.0; update the stated minimum.
-
 RECOMMENDED ORDER
 -----------------
-Items 2-4 (robustness and parser correctness) first. Items 1 and 5
-are opportunistic.
+Items 1-3 (robustness and parser correctness) remain; all build, test
+and packaging items are complete.

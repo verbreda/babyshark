@@ -27,13 +27,13 @@ SOFTWARE.
    portions are licensed under the MIT License above. See AI_USAGE.md. */
 
 #include "common.h"
-#include "loglist.h"
+#include "pktlist.h"
 #include <list>
 #include <mutex>
 #include "streamitem.h"
 #include <cstring>
 
-LogList::LogList()
+PktList::PktList()
 {
     m_nextIdx = 0;
     m_nextPktNo = 0;
@@ -41,11 +41,11 @@ LogList::LogList()
 }
 
 
-LogList::~LogList()
+PktList::~PktList()
 {
 }
 
-void LogList::Clear()
+void PktList::Clear()
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
@@ -54,24 +54,24 @@ void LogList::Clear()
     m_nextPktNo = 0;
 }
 
-void LogList::AddEntry(const PktParser& pktParser, struct timeval ts)
+void PktList::AddEntry(const PktParser& pktParser, struct timeval ts)
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
     m_list[m_nextIdx].pkt = pktParser;
     m_list[m_nextIdx].pktNo = m_nextPktNo;
     m_list[m_nextIdx].ts = ts;
-    m_nextIdx = (m_nextIdx + 1) % LOG_MAX_COUNT;
+    m_nextIdx = (m_nextIdx + 1) % PKT_LIST_MAX_COUNT;
 
     m_nextPktNo++;
-    if(m_count < LOG_MAX_COUNT)
+    if(m_count < PKT_LIST_MAX_COUNT)
     {
         m_count ++;
     }
 }
 
 
-struct LogEntry * LogList::GetItemFromHead(uint32_t idx)
+struct PktEntry * PktList::GetItemFromHead(uint32_t idx)
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
@@ -83,7 +83,7 @@ struct LogEntry * LogList::GetItemFromHead(uint32_t idx)
     uint32_t retIdx = 0;
 
     //If we have not yet filled our buffer and wrapped around
-    if(m_count < LOG_MAX_COUNT)
+    if(m_count < PKT_LIST_MAX_COUNT)
     {
         //Oldest entry must be at location zero
         retIdx = idx;
@@ -92,13 +92,13 @@ struct LogEntry * LogList::GetItemFromHead(uint32_t idx)
     {
         //We have filled our buffer and wrapped around so all entries are valid
         //so the oldest entry is at the next idx
-        retIdx = (m_nextIdx + idx) % LOG_MAX_COUNT;
+        retIdx = (m_nextIdx + idx) % PKT_LIST_MAX_COUNT;
     }
 
     return &m_list[retIdx];
 }
 
-struct LogEntry * LogList::GetItemFromTail(uint32_t idx)
+struct PktEntry * PktList::GetItemFromTail(uint32_t idx)
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
@@ -107,11 +107,11 @@ struct LogEntry * LogList::GetItemFromTail(uint32_t idx)
         return NULL;
     }
 
-    uint32_t retIdx = (m_nextIdx == 0)? LOG_MAX_COUNT-1 : m_nextIdx-1;
+    uint32_t retIdx = (m_nextIdx == 0)? PKT_LIST_MAX_COUNT-1 : m_nextIdx-1;
 
     while(idx > 0)
     {
-        retIdx = (retIdx == 0)? LOG_MAX_COUNT-1 : retIdx-1;
+        retIdx = (retIdx == 0)? PKT_LIST_MAX_COUNT-1 : retIdx-1;
         idx--;
     }
 

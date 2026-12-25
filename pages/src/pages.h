@@ -43,11 +43,12 @@ enum Mode_e
     MODE_L2,
     MODE_L3,
     MODE_RAW,
-    MODE_LOG,
+    MODE_LIST,
     MODE_STATS,
     MODE_PROTOS,
     MODE_GEN,
     MODE_PKTS,
+    MODE_LOG,
     MODE_OPTIONS,
     MODE_HELP,
     MODE_COUNT

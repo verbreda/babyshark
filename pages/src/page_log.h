@@ -3,22 +3,22 @@ The MIT License (MIT)
 
 Copyright (c) 2023 David Verbree
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of 
-this software and associated documentation files (the "Software"), to deal in 
-the Software without restriction, including without limitation the rights to 
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
 use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so, 
+the Software, and to permit persons to whom the Software is furnished to do so,
 subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all 
+The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE 
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, 
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE 
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
@@ -27,26 +27,26 @@ SOFTWARE.
 
 #include "common.h"
 #include "draw_common.h"
+#include "logstore.h"
 #include "page_base.h"
-#include "data.h"
-#include "loglist.h"
+#include <cstdint>
+#include <limits>
+#include <vector>
 
 class PageLog : public PageBase, TableDef
 {
-    uint32_t m_selectedIdx;
-    uint32_t m_hexViewRowStartOffset;
-    uint32_t m_pktDataRows;
-    uint32_t m_dividerRow;
-    uint32_t m_pktViewStartRow;
-    uint32_t m_pktViewRowCount;
+    uint32_t m_selectedIdx = 0;
+    uint32_t m_messageWidth = 20;
+    uint64_t m_loadedRevision = std::numeric_limits<uint64_t>::max();
+    bool m_followTail = true;
+    std::vector<LogRecord> m_records;
 
-    PacketView m_pktView;
+    void UpdateLayout(uint32_t rows, uint32_t cols);
+    void RefreshRecords();
 
-public:
+  public:
     PageLog(WINDOW *pWin, uint32_t rows, uint32_t cols, Data &data);
-    PacketView GetPacketView() { return m_pktView; }
-    void SetPacketView(PacketView pktView) { m_pktView = pktView;}
-    
+
     void DrawHeaders() override;
     void DrawData() override;
     bool OnKeyPress(int ch) override;
@@ -69,14 +69,6 @@ public:
     void PageDown();
     void LineUp();
     void LineDown();
-
-    void CtrlUp();
-    void CtrlDown();
-    void CtrlPageUp();
-    void CtrlPageDown();
-    void CtrlHome();
-    void CtrlEnd();
-
 };
 
 #endif

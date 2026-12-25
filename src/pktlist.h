@@ -26,15 +26,15 @@ SOFTWARE.
    assistance (OpenCode / Big Pickle) and reviewed by the maintainer. All such
    portions are licensed under the MIT License above. See AI_USAGE.md. */
 
-#ifndef LOG_LIST_H
-#define LOG_LIST_H
+#ifndef PKT_LIST_H
+#define PKT_LIST_H
 
 #include <list>
 #include <mutex>
 #include "pkt_parser.h"
 #include "constants.h"
 
-struct LogEntry
+struct PktEntry
 {
     uint32_t pktNo = 0;
     PktParser pkt;
@@ -42,9 +42,9 @@ struct LogEntry
 };
 
 
-class LogList
+class PktList
 {
-    LogEntry m_list[LOG_MAX_COUNT];
+    PktEntry m_list[PKT_LIST_MAX_COUNT];
     // Pages lock the list externally and then call the accessors below.
     std::recursive_mutex m_mutex;
     uint32_t m_nextIdx = 0;
@@ -54,8 +54,8 @@ class LogList
 
 
 public:
-    LogList();
-    ~LogList();
+    PktList();
+    ~PktList();
     void LockList(){m_mutex.lock();}
     void UnlockList(){m_mutex.unlock();}
 
@@ -70,8 +70,8 @@ public:
 
 public:
 
-    struct LogEntry * GetItemFromTail(uint32_t idx);
-    struct LogEntry * GetItemFromHead(uint32_t idx);
+    struct PktEntry * GetItemFromTail(uint32_t idx);
+    struct PktEntry * GetItemFromHead(uint32_t idx);
 
 };
 

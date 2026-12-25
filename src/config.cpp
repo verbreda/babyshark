@@ -27,6 +27,7 @@ SOFTWARE.
    portions are licensed under the MIT License above. See AI_USAGE.md. */
 
 #include "config.h"
+#include "logstore.h"
 #include "tinyxml2.h"
 #include "pkt_defs.h"
 #include "theme.h"
@@ -58,13 +59,13 @@ namespace
         unsigned int rawValue = 0;
         if (pElem->QueryUnsignedAttribute(pName, &rawValue) != XML_SUCCESS)
         {
-            fprintf(stderr, "Config: invalid value for '%s'\n", pName);
+            LogStderr("Config: invalid value for '%s'\n", pName);
             return false;
         }
         value = (uint32_t)rawValue;
         if (value < minValue || value > maxValue)
         {
-            fprintf(stderr, "Config: value for '%s' is out of range\n", pName);
+            LogStderr("Config: value for '%s' is out of range\n", pName);
             return false;
         }
         return true;
@@ -81,7 +82,7 @@ namespace
 
         if (pElem->QueryBoolAttribute(pName, &value) != XML_SUCCESS)
         {
-            fprintf(stderr, "Config: invalid value for '%s'\n", pName);
+            LogStderr("Config: invalid value for '%s'\n", pName);
             return false;
         }
         return true;
@@ -125,25 +126,25 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
                 const char *pDstMac = pPktDef->Attribute("dstMAC");
                 if ((pDstMac != NULL) && (pktDef.def.ethHdr.dstMac.FromString(pDstMac) != STATUS_OK))
                 {
-                    fprintf(stderr, "Config: invalid dstMAC '%s'\n", pDstMac);
+                    LogStderr("Config: invalid dstMAC '%s'\n", pDstMac);
                     continue;
                 }
                 const char *pSrcMac = pPktDef->Attribute("srcMAC");
                 if ((pSrcMac != NULL) && (pktDef.def.ethHdr.srcMac.FromString(pSrcMac) != STATUS_OK))
                 {
-                    fprintf(stderr, "Config: invalid srcMAC '%s'\n", pSrcMac);
+                    LogStderr("Config: invalid srcMAC '%s'\n", pSrcMac);
                     continue;
                 }
                 const char *pDstIp = pPktDef->Attribute("dstIP");
                 if ((pDstIp != NULL) && (pktDef.def.ipHdr.dstAddress.FromString(pDstIp) != STATUS_OK))
                 {
-                    fprintf(stderr, "Config: invalid dstIP '%s'\n", pDstIp);
+                    LogStderr("Config: invalid dstIP '%s'\n", pDstIp);
                     continue;
                 }
                 const char *pSrcIp = pPktDef->Attribute("srcIP");
                 if ((pSrcIp != NULL) && (pktDef.def.ipHdr.srcAddress.FromString(pSrcIp) != STATUS_OK))
                 {
-                    fprintf(stderr, "Config: invalid srcIP '%s'\n", pSrcIp);
+                    LogStderr("Config: invalid srcIP '%s'\n", pSrcIp);
                     continue;
                 }
 
@@ -236,7 +237,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
                 {
                     if(maxPayloadLen == 0)
                     {
-                        fprintf(stderr, "Config: packet overhead exceeds maximum packet length\n");
+                        LogStderr("Config: packet overhead exceeds maximum packet length\n");
                         continue;
                     }
                     pktDef.def.payloadLen = MIN(MAX(payloadLen, minPayloadLen), maxPayloadLen);
@@ -247,7 +248,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
                     pktLenB = MIN(MAX(pktLenB, minPktLen), maxPktLen);
                     if(pktLenB <= overheadB)
                     {
-                        fprintf(stderr, "Config: packet length underflows payload length\n");
+                        LogStderr("Config: packet length underflows payload length\n");
                         continue;
                     }
                     pktDef.def.pktLenB = pktLenB;
@@ -311,7 +312,7 @@ Status_t ConfigData::LoadFromXmlFile(const std::string &filePath)
                 }
                 else
                 {
-                    fprintf(stderr, "Config: unknown theme '%s'\n", pSelectedTheme);
+                    LogStderr("Config: unknown theme '%s'\n", pSelectedTheme);
                 }
             }
         }

@@ -27,6 +27,7 @@ SOFTWARE.
    portions are licensed under the MIT License above. See AI_USAGE.md. */
 
 #include "data.h"
+#include "logstore.h"
 
 #include "common.h"
 #include "pkt_parser.h"
@@ -48,6 +49,29 @@ Status_t FromLibStatus(pcap_iface_mgr::Status status)
 }
 
 pcap_iface_mgr::PacketStats g_emptyStats;
+
+// Route library diagnostics into the LogStore shown on the Log page.
+// OversizeCapture is deliberately skipped here: logging every dropped frame
+// would flood the log, while the count is already on the Stats page.
+void onInterfaceEvent(const pcap_iface_mgr::Event& event)
+{
+    const std::string message = event.interface.empty() ? event.message :
+        (event.interface + ": " + event.message);
+    switch(event.kind)
+    {
+    case pcap_iface_mgr::EventKind::CaptureWarning:
+        LogWarning("pcap_iface_mgr") << message;
+        break;
+
+    case pcap_iface_mgr::EventKind::CaptureError:
+    case pcap_iface_mgr::EventKind::InjectionFailure:
+        LogError("pcap_iface_mgr") << message;
+        break;
+
+    case pcap_iface_mgr::EventKind::OversizeCapture:
+        break;
+    }
+}
 
 } // namespace
 
@@ -72,6 +96,7 @@ Data::Data(const std::string& configFilePath) :
     m_showPortNames(true),
     m_enableMouse(true)
 {
+    m_ifaceManager.set_event_callback(onInterfaceEvent);
     LoadInterfaces();
 
     if(!configFilePath.empty())
@@ -260,7 +285,7 @@ static void captureCallback(pcap_iface_mgr::InterfaceSession& session,
     // stream matching and higher-level protocol tracking.
     if((status == STATUS_OK) || isFragment)
     {
-        pData->Log.AddEntry(parser, packet.timestamp);
+        pData->PktLog.AddEntry(parser, packet.timestamp);
         pData->RxStats((size_t)portId).AddRxPacket(packet.length);
 
         if((status == STATUS_OK) && !isFragment)
@@ -332,7 +357,7 @@ static bool transmitProvider(pcap_iface_mgr::InterfaceSession& session,
         {
             if(session.send(packet, packetLen) != pcap_iface_mgr::Status::Ok)
             {
-                fprintf(stderr, "Failed to inject packet on %s: %s\n",
+                LogStderr("Failed to inject packet on %s: %s\n",
                     session.name().c_str(), session.last_error().c_str());
             }
         }
@@ -420,14 +445,14 @@ Status_t Data::OpenInterface(size_t idx)
     }
     if(session->is_open())
     {
-        fprintf(stderr, "Port %s is already open\n", info.name.c_str());
+        LogStderr("Port %s is already open\n", info.name.c_str());
         return STATUS_ERROR;
     }
 
     Status_t status = FromLibStatus(m_ifaceManager.open(info.name));
     if(status != STATUS_OK)
     {
-        fprintf(stderr, "Failed to open port %s: %s\n",
+        LogStderr("Failed to open port %s: %s\n",
             info.name.c_str(), m_ifaceManager.last_error().c_str());
         return status;
     }
@@ -436,7 +461,7 @@ Status_t Data::OpenInterface(size_t idx)
         info.name, captureCallback, this));
     if(status != STATUS_OK)
     {
-        fprintf(stderr, "Failed to start capture thread on %s: %s\n",
+        LogStderr("Failed to start capture thread on %s: %s\n",
             info.name.c_str(), m_ifaceManager.last_error().c_str());
         m_ifaceManager.close(info.name);
     }
@@ -465,7 +490,7 @@ Status_t Data::SetCaptureFilter(size_t idx, const std::string& filter)
         FromLibStatus(m_ifaceManager.set_filter(info.name, filter));
     if(status != STATUS_OK)
     {
-        fprintf(stderr, "Couldn't set capture filter on %s: %s\n",
+        LogStderr("Couldn't set capture filter on %s: %s\n",
             info.name.c_str(), m_ifaceManager.last_error().c_str());
     }
     return status;
@@ -486,7 +511,7 @@ Status_t Data::StartTransmit(size_t idx)
     }
     if(session->transmit_active())
     {
-        fprintf(stderr, "Transmitter on %s is already active\n",
+        LogStderr("Transmitter on %s is already active\n",
             info.name.c_str());
         return STATUS_ERROR;
     }
@@ -502,7 +527,7 @@ Status_t Data::StartTransmit(size_t idx)
         const uint32_t overheadB = state->txPacket.def.GetPktOverhead();
         if(state->txPacket.def.pktLenB <= overheadB)
         {
-            fprintf(stderr, "Invalid transmit packet length on %s\n",
+            LogStderr("Invalid transmit packet length on %s\n",
                 info.name.c_str());
             return STATUS_ERROR;
         }
@@ -516,7 +541,7 @@ Status_t Data::StartTransmit(size_t idx)
         info.name, threads, transmitProvider, state));
     if(status != STATUS_OK)
     {
-        fprintf(stderr, "Failed to start transmitter on %s: %s\n",
+        LogStderr("Failed to start transmitter on %s: %s\n",
             info.name.c_str(), m_ifaceManager.last_error().c_str());
     }
     return status;

@@ -29,11 +29,14 @@
 #include <thread>
 #include <cstdlib>
 #include <exception>
+#include <streambuf>
+#include <unistd.h>
 #include "common.h"
 #include "streamlist.h"
 #include "arpdata.h"
 #include "pkt_parser.h"
 #include "data.h"
+#include "logstore.h"
 #include "pages.h"
 #include "draw_common.h"
 
@@ -68,9 +71,103 @@ static void OnTerminate()
     std::abort();
 }
 
+namespace {
+
+// Tee a C++ stream into LogStore while preserving the original console
+// output (help/version and pre-ncurses diagnostics still reach the terminal).
+class LogStoreStreamBuf : public std::streambuf
+{
+    LogSeverity m_severity;
+    const char *m_module;
+    std::streambuf *m_original;
+    std::string m_line;
+
+protected:
+    int overflow(int ch) override
+    {
+        if (ch == traits_type::eof())
+        {
+            return traits_type::eof();
+        }
+        const char c = static_cast<char>(ch);
+        if (c == '\n')
+        {
+            flush();
+            if (m_original != nullptr)
+            {
+                m_original->sputc('\n');
+                m_original->pubsync();
+            }
+        }
+        else if (c != '\r')
+        {
+            m_line.push_back(c);
+            if (m_original != nullptr)
+            {
+                m_original->sputc(c);
+            }
+        }
+        return ch;
+    }
+
+    int sync() override
+    {
+        if (m_original != nullptr)
+        {
+            m_original->pubsync();
+        }
+        return 0;
+    }
+
+public:
+    LogStoreStreamBuf(LogSeverity severity, const char *module,
+        std::streambuf *original)
+        : m_severity(severity), m_module(module), m_original(original)
+    {
+    }
+
+    ~LogStoreStreamBuf() override
+    {
+        flush();
+    }
+
+    void flush()
+    {
+        if (!m_line.empty())
+        {
+            GetLogStore().Add(m_severity, m_module, m_line);
+            m_line.clear();
+        }
+    }
+};
+
+class ScopedStreamRedirect
+{
+    std::ostream &m_stream;
+    std::streambuf *m_old;
+
+public:
+    ScopedStreamRedirect(std::ostream &stream, std::streambuf *replacement)
+        : m_stream(stream), m_old(stream.rdbuf(replacement))
+    {
+    }
+
+    ~ScopedStreamRedirect()
+    {
+        m_stream.rdbuf(m_old);
+    }
+};
+
+} // namespace
+
 
 int main(int argc, char *argv[])
 {
+    LogStoreStreamBuf coutBuf(LogSeverity::Info, "cout", std::cout.rdbuf());
+    LogStoreStreamBuf cerrBuf(LogSeverity::Error, "cerr", std::cerr.rdbuf());
+    ScopedStreamRedirect coutRedirect(std::cout, &coutBuf);
+    ScopedStreamRedirect cerrRedirect(std::cerr, &cerrBuf);
+
     std::string configPath;
     bool endOfOptions = false;
 

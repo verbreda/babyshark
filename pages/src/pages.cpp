@@ -39,6 +39,7 @@ SOFTWARE.
 #include "page_ifaces.h"
 #include "page_gen.h"
 #include "page_pkts.h"
+#include "page_list.h"
 #include "page_log.h"
 #include "page_options.h"
 #include "data.h"
@@ -388,11 +389,12 @@ Pages::Pages(Data &data) : m_data(data)
     m_pages[MODE_L2] = new PageL2(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_L3] = new PageL3(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_RAW] = new PageRaw(m_pWin, m_pageRows, m_pageCols, m_data);
-    m_pages[MODE_LOG] = new PageLog(m_pWin, m_pageRows, m_pageCols, m_data);
+    m_pages[MODE_LIST] = new PageList(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_PROTOS] = new PageProtos(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_STATS] = new PageStats(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_GEN] = new PageGen(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_PKTS] = new PagePkts(m_pWin, m_pageRows, m_pageCols, m_data);
+    m_pages[MODE_LOG] = new PageLog(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_OPTIONS] = new PageOptions(m_pWin, m_pageRows, m_pageCols, m_data);
     m_pages[MODE_HELP] = new PageHelp(m_pWin, m_pageRows, m_pageCols, m_data);
 
